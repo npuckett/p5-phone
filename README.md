@@ -1990,7 +1990,7 @@ p5.js sets `mouseIsPressed` to `false` as soon as any one finger lifts. In a mul
 
 ### The debug console isn't showing
 
-Make sure you're calling `enableConsole()` in your sketch. The console overlay appears at the bottom of the screen. You can use `debug()`, `debugWarn()`, and `debugError()` to log to it.
+Make sure you're calling `showDebug()` in `setup()`. The debug panel appears in the top-right corner of the screen. Use `debug()`, `debugWarn()`, and `debugError()` to log to it. See [Debug System](#debug-system).
 
 ### How do I know when permissions are ready?
 
@@ -2012,7 +2012,7 @@ You can also check the status variables at any time:
 ### Camera feed is blank or not loading
 
 1. Ensure your page is served over **HTTPS**.
-2. Check that you're using `new PhoneCamera(this)` in your sketch.
+2. Create the camera with `createPhoneCamera()` in `setup()`, then start it with a tap such as `enableCameraTap()`. Create it first. If no camera exists, the tap has nothing to start.
 3. Grant camera permission in the browser when prompted.
 4. Some iOS versions require the user to explicitly allow camera access in Settings → Safari → Camera.
 
