@@ -1714,7 +1714,7 @@ function draw() {
 - **Timestamps** - All messages include precise timestamps
 - **Color Coding** - Errors (red), warnings (yellow), normal messages (white)
 - **Mobile Optimized** - Touch-friendly interface that works on small screens
-- **Keyboard Shortcuts** - Press 'D' to toggle, 'C' to clear (when debug is enabled)
+- **Toggle and clear from code** - `toggleDebug()` shows or hides the panel, `debug.clear()` empties it. There are no keyboard shortcuts.
 
 **Critical Setup:**
 ```javascript
