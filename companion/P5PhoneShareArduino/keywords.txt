@@ -8,9 +8,11 @@ end	KEYWORD2
 setDebug	KEYWORD2
 setSendInterval	KEYWORD2
 setPingInterval	KEYWORD2
+setQuiet	KEYWORD2
 wifiConnected	KEYWORD2
 connected	KEYWORD2
 isHost	KEYWORD2
+isQuiet	KEYWORD2
 clientId	KEYWORD2
 status	KEYWORD2
 lastError	KEYWORD2

@@ -194,6 +194,8 @@ P5PhoneShareCore::P5PhoneShareCore()
       _port(443),
       _selfHash(0),
       _isHost(false),
+      _quietWanted(false),
+      _quietConfirmed(false),
       _sendMs(P5PHONE_SHARE_SEND_MS),
       _pingMs(P5PHONE_SHARE_PING_MS),
       _retryAt(0),
@@ -592,7 +594,9 @@ bool P5PhoneShareCore::sendHello() {
   }
   // The board never starts the room's shared object. A room starts from the
   // first phone or page that joins it.
-  j.lit("},\"shared\":{}}");
+  j.lit("},\"shared\":{}");
+  if (_quietWanted) j.lit(",\"quiet\":true");
+  j.put('}');
   if (!j.fits()) {
     fail("hello is too big for the send buffer");
     return false;
@@ -1130,7 +1134,7 @@ bool P5PhoneShareCore::jliteral(int first, uint8_t* kind, float* num) {
 // _sbufHash hold the text when the value is a string.
 //
 // The server writes these messages with fixed key order:
-//   welcome   type, v, clientId, isHost, shared, guests, you
+//   welcome   type, v, clientId, isHost, shared, guests, you, keep, quiet
 //   presence  type, v, guests, joined, left
 //   patch     type, v, scope, path, value, clientId
 //   batch     type, v, ops[{scope, path, value}], clientId
@@ -1168,6 +1172,11 @@ void P5PhoneShareCore::item(bool isEnter, uint8_t kind, float num) {
     }
     if (!strcmp(p, "isHost")) {
       if (kind == P5S_BOOL) m.isHost = num != 0 ? 1 : 0;
+      return;
+    }
+    // welcome.quiet: only present, and true, when the server is quiet for this board.
+    if (!strcmp(p, "quiet")) {
+      if (kind == P5S_BOOL) m.quiet = num != 0;
       return;
     }
   }
@@ -1403,6 +1412,7 @@ void P5PhoneShareCore::onWelcome() {
   copyText(_clientId, sizeof(_clientId), m.clientId);
   _selfHash = m.clientHash;
   _isHost = m.isHost == 1;
+  _quietConfirmed = m.quiet;
   for (int i = 0; i < _gCount; i++) {
     if (_guests[i].id == _selfHash) {
       memmove(&_guests[i], &_guests[i + 1], sizeof(Guest) * (size_t)(_gCount - i - 1));
@@ -1415,7 +1425,11 @@ void P5PhoneShareCore::onWelcome() {
   unsigned long now = _t->now();
   _lastRxAt = now;
   _lastSend = now - _sendMs;  // anything waiting can go straight away
-  logf("joined as %s%s, %d guests", _clientId, _isHost ? " (host)" : "", (int)_gCount);
+  logf("joined as %s%s, %d guests%s", _clientId, _isHost ? " (host)" : "", (int)_gCount,
+       _quietConfirmed ? ", quiet" : "");
+  if (_quietWanted && !_quietConfirmed) {
+    logf("quiet was asked for, but the server does not support it (it is older), so it sends everything");
+  }
   if (_onConnect) _onConnect();
 }
 

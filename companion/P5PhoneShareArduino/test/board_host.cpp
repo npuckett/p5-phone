@@ -10,9 +10,12 @@
 //
 // Run:
 //   board_host http://127.0.0.1:8792 my-room [app] [--chop N] [--ping MS] [--quiet]
+//              [--early] [--share-quiet]
 //   --chop N   send the board's bytes N at a time, to test slow links
 //   --ping MS  ping every MS milliseconds (the default is 15000)
+//   --quiet    no LOG lines
 //   --early    set some me values before joining
+//   --share-quiet  setQuiet(true): ask the server not to send other guests' me changes
 //
 // It reads commands from standard input, one per line, and prints one line for
 // everything that happens:
@@ -175,10 +178,10 @@ static void onEvent(const char* name, float value) {
 }
 
 static void printState() {
-  printf("ST status=%s connected=%d host=%d id=%s guests=%d phones=%d truncated=%d in=%lu out=%lu bytes=%lu reconnects=%lu err=%s\n",
+  printf("ST status=%s connected=%d host=%d id=%s guests=%d phones=%d truncated=%d in=%lu out=%lu bytes=%lu reconnects=%lu quiet=%d err=%s\n",
          core->status(), core->connected(), core->isHost(), core->clientId(), core->guestCount(), core->phoneCount(),
          core->guestsTruncated(), core->messagesReceived(), core->messagesSent(), core->bytesReceived(), core->reconnects(),
-         core->lastError());
+         core->isQuiet(), core->lastError());
 }
 
 // Run the core for ms milliseconds.
@@ -198,7 +201,7 @@ static bool isNumber(const char* s) {
 
 int main(int argc, char** argv) {
   if (argc < 3) {
-    fprintf(stderr, "usage: board_host <host> <room> [app] [--chop N] [--ping MS] [--quiet] [--early]\n");
+    fprintf(stderr, "usage: board_host <host> <room> [app] [--chop N] [--ping MS] [--quiet] [--early] [--share-quiet]\n");
     return 2;
   }
   const char* app = "default";
@@ -206,11 +209,13 @@ int main(int argc, char** argv) {
   int ping = 0;
   bool quiet = false;
   bool early = false;
+  bool shareQuiet = false;
   for (int i = 3; i < argc; i++) {
     if (!strcmp(argv[i], "--chop") && i + 1 < argc) chop = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--ping") && i + 1 < argc) ping = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--quiet")) quiet = true;
     else if (!strcmp(argv[i], "--early")) early = true;
+    else if (!strcmp(argv[i], "--share-quiet")) shareQuiet = true;
     else if (argv[i][0] != '-') app = argv[i];
   }
   setvbuf(stdout, 0, _IOLBF, 0);
@@ -221,6 +226,7 @@ int main(int argc, char** argv) {
   transport.setChop(chop);
   board.setTransport(&transport);
   if (ping > 0) board.setPingInterval((unsigned long)ping);
+  if (shareQuiet) board.setQuiet(true);
   if (!quiet) board.setLogger(logLine);
   board.onConnect(onJoin);
   board.onDisconnect(onLeave);

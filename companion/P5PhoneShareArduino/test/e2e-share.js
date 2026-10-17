@@ -259,12 +259,121 @@ async function hostHandoff(browser) {
   await board.quit();
 }
 
-// Many guests that all send ten times a second, with raw WebSockets.
-async function crowd(n, room, expectKept) {
-  const S = `crowd of ${n}`;
-  const board = new Board(room);
+function wsUrlFor(room) {
+  return SHARE_URL.replace(/^http/, 'ws') + '/parties/share-room/' + encodeURIComponent(APP + ':' + room);
+}
+
+// Does this server know the quiet option? Ask the way a board does: send hello with
+// quiet:true and see whether the welcome says quiet. (An older server ignores the field.)
+async function serverHasQuiet() {
+  const room = `probe-${RUN}`;
+  const ws = new WebSocket(wsUrlFor(room));
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), 5000);
+    ws.onopen = () => ws.send(JSON.stringify({ type: 'hello', v: 2, app: APP, room, me: {}, shared: {}, quiet: true }));
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.type === 'welcome') {
+        clearTimeout(timer);
+        try { ws.close(1000); } catch (err) { /* ignore */ }
+        resolve(m.quiet === true);
+      }
+    };
+    ws.onerror = () => { clearTimeout(timer); resolve(false); };
+  });
+}
+
+// A board that asks for quiet (setQuiet(true)) in a room with a phone and a projector page.
+// With a server that has the option, the board gets no me changes, and still gets
+// everything else. With an older server it is told nothing special and gets everything.
+async function quietBoard(browser, serverQuiet) {
+  const S = serverQuiet ? 'quiet board' : 'quiet board against a server without the option';
+  const room = `quiet-${RUN}`;
+  const A = await openPage(browser, {
+    host: SHARE_URL, room, app: APP, shared: { average: { x: 0, y: 0, n: 0 } },
+    me: { role: 'phone', name: 'Pip', x: 0.5, y: -0.25 },
+  });
+  const P = await openPage(browser, { host: SHARE_URL, room, app: APP, me: { role: 'projector', x: 100 } });
+
+  const board = new Board(room, ['--share-quiet']);
+  check(S, 'board joins', !!(await board.waitLine(/^EV connect/, 0, 8000)));
+  check(S, 'the board\'s hello carries "quiet":true', !!(await board.waitLine(/^TX \{"type":"hello".*,"quiet":true\}$/, 0, 1000)),
+    board.lines.find((l) => /^TX \{"type":"hello"/.test(l)));
+  let st = await board.state();
+  check(S, serverQuiet ? 'isQuiet() is true: the server agreed' : 'isQuiet() is false: the server is older and ignores it', st.quiet === (serverQuiet ? '1' : '0'), st.quiet);
+  check(S, 'the board knows who is here: 2 guests, 1 phone (the projector is not a phone)', st.guests === '2' && st.phones === '1', `${st.guests}/${st.phones}`);
+  check(S, 'and their roles', /= 1/.test(await board.ask('phones phone', /^OUT phones/)) && /= 1/.test(await board.ask('phones projector', /^OUT phones/)));
+  check(S, 'the phone\'s value at the time the board joined is there', (await board.num('avg x phone', 'avg x')) === 0.5);
+
+  // The phone changes me.x twenty times.
+  const before = parseInt(st.in, 10);
+  for (let i = 1; i <= 20; i++) {
+    await A.evaluate((v) => { window.me.x = v; }, 0.5 + i / 100);
+    await sleep(70);
+  }
+  await sleep(500);
+  st = await board.state();
+  const got = parseInt(st.in, 10) - before;
+  const x = await board.num('avg x phone', 'avg x');
+  if (serverQuiet) {
+    check(S, 'the board is sent none of the phone\'s me changes (20 changes, 0 messages)', got === 0, `${got} messages`);
+    check(S, 'so its copy of the phone still has the old x', x === 0.5, x);
+  } else {
+    check(S, 'an older server sends the board every change', got >= 10, `${got} messages`);
+    check(S, 'and the board\'s copy of the phone is live', Math.abs(x - 0.7) < 1e-6, x);
+  }
+
+  // Everything else still arrives.
+  await A.evaluate(() => { window.shared.average = { x: 0.3, y: 0.1, n: 1 }; });
+  check(S, 'a shared change arrives', !!(await until(async () => Math.abs((await board.num('shared average.x', 'shared average.x')) - 0.3) < 1e-6)));
+  await A.evaluate(() => { shareEmit('hit', 5); });
+  check(S, 'an event arrives', !!(await board.waitLine(/^EV event hit 5/, 0, 3000)));
+  board.send('setme value 512');
+  board.send('setshared score 7');
+  const wrote = await until(async () => {
+    const ps = await pageState(P);
+    const g = ps.guests.find((q) => q.role === 'board');
+    return g && g.value === 512 && ps.shared.score === 7;
+  });
+  check(S, 'the board\'s own me and shared writes reach the pages', !!wrote);
+
+  // A join and a leave.
+  const C = await openPage(browser, { host: SHARE_URL, room, app: APP, me: { role: 'phone', name: 'Moss', x: -0.1 } });
+  const joined = await until(async () => (await board.state()).guests === '3');
+  st = await board.state();
+  check(S, 'a phone joining reaches the board, with its role', !!joined && st.phones === '2', `${st.guests}/${st.phones}`);
+  const xs = await board.num('avg x phone', 'avg x');
+  if (serverQuiet) {
+    check(S, 'and the join refreshed the board\'s copy: the first phone\'s latest x is there now', Math.abs(xs - (0.7 + -0.1) / 2) < 1e-6, xs);
+  } else {
+    check(S, 'averages are live', Math.abs(xs - (0.7 + -0.1) / 2) < 1e-6, xs);
+  }
+  const mid = parseInt(st.in, 10);
+  await C.evaluate(() => { window.me.x = 0.9; });
+  await sleep(500);
+  st = await board.state();
+  if (serverQuiet) check(S, 'a later change by that phone is not sent', parseInt(st.in, 10) === mid, `${parseInt(st.in, 10) - mid} messages`);
+  await C.context().close();
+  const left = await until(async () => (await board.state()).guests === '2');
+  check(S, 'a phone leaving reaches the board', !!left);
+  st = await board.state();
+  check(S, 'still connected, no reconnects', st.status === 'connected' && st.reconnects === '0', JSON.stringify(st));
+
+  for (const p of [A, P, C]) check(S, 'page had no errors', p.errors.length === 0, p.errors.join(' | '));
+  await A.context().close();
+  await P.context().close();
+  await board.quit();
+  check(S, 'board program ran clean (no sanitizer output)', board.stderr === '', board.stderr.slice(0, 200));
+}
+
+// Many guests that all send ten times a second, with raw WebSockets. With quiet, the board
+// asks not to be sent their me changes.
+async function crowd(n, room, expectKept, quiet = false, serverQuiet = false) {
+  const S = `crowd of ${n}${quiet ? (serverQuiet ? ' (quiet board)' : ' (quiet board, older server)') : ''}`;
+  const board = new Board(room, quiet ? ['--share-quiet'] : []);
   await board.waitLine(/^EV connect/, 0, 8000);
-  const wsUrl = SHARE_URL.replace(/^http/, 'ws') + '/parties/share-room/' + encodeURIComponent(APP + ':' + room);
+  const wsUrl = wsUrlFor(room);
+  const joinBytes0 = parseInt((await board.state()).bytes, 10);
   const socks = [];
   for (let i = 0; i < n; i++) {
     const ws = new WebSocket(wsUrl);
@@ -281,6 +390,9 @@ async function crowd(n, room, expectKept) {
   let st = await board.state();
   check(S, `board keeps ${expectKept} guests`, !!kept, JSON.stringify(st));
   check(S, 'truncated flag', st.truncated === (n > expectKept ? '1' : '0'), st.truncated);
+  const joinBytes = parseInt(st.bytes, 10) - joinBytes0;
+  rows.push({ scenario: S, name: `INFO ${n} guests joining cost the board ${(joinBytes / 1024).toFixed(1)} KB (${st.in} messages)`, ok: true, detail: '' });
+  if (quiet) check(S, 'every guest\'s role is known to the board', st.phones === String(expectKept), st.phones);
 
   const before = parseInt(st.in, 10);
   const bytesBefore = parseInt(st.bytes, 10);
@@ -301,11 +413,17 @@ async function crowd(n, room, expectKept) {
   st = await board.state();
   const got = parseInt(st.in, 10) - before;
   const bytes = parseInt(st.bytes, 10) - bytesBefore;
-  check(S, 'board receives the updates', got >= sent * 0.95, `sent ${sent}, board read ${got} in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-  rows.push({ scenario: S, name: `INFO ${(bytes / got).toFixed(0)} bytes per update message, ${(bytes / 5.6 / 1024).toFixed(1)} KB/s in total`, ok: true, detail: '' });
-  check(S, 'still connected, no reconnects', st.status === 'connected' && st.reconnects === '0', JSON.stringify(st));
   const avgY = await board.num('avg y phone', 'avg y');
-  check(S, 'average y is 0.5', avgY === 0.5, avgY);
+  if (quiet && serverQuiet) {
+    check(S, 'a quiet board receives none of the updates', got === 0, `sent ${sent}, board read ${got} in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+    rows.push({ scenario: S, name: `INFO the board read ${bytes} bytes in ${((Date.now() - t0) / 1000).toFixed(1)} s while ${sent} updates went by`, ok: true, detail: '' });
+    check(S, 'it still has each guest as it was when it joined (y is 0, not 0.5)', avgY === 0, avgY);
+  } else {
+    check(S, 'board receives the updates', got >= sent * 0.95, `sent ${sent}, board read ${got} in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+    rows.push({ scenario: S, name: `INFO ${(bytes / got).toFixed(0)} bytes per update message, ${(bytes / 5.6 / 1024).toFixed(1)} KB/s in total`, ok: true, detail: '' });
+    check(S, 'average y is 0.5', avgY === 0.5, avgY);
+  }
+  check(S, 'still connected, no reconnects', st.status === 'connected' && st.reconnects === '0', JSON.stringify(st));
   socks.forEach((ws) => ws.close(1000));
   const empty = await until(async () => (await board.state()).guests === '0', 6000);
   check(S, 'board sees everyone leave', !!empty);
@@ -323,6 +441,13 @@ async function crowd(n, room, expectKept) {
     await hostHandoff(browser);
     await crowd(30, `crowd30-${RUN}`, 30);
     await crowd(45, `crowd45-${RUN}`, 40);
+    // The quiet option. The checks adapt to the server: one built from feat/share-quiet or
+    // later agrees, an older one ignores the request.
+    const serverQuiet = await serverHasQuiet();
+    console.log(`Share server at ${SHARE_URL} ${serverQuiet ? 'knows' : 'does not know'} the quiet option.`);
+    await quietBoard(browser, serverQuiet);
+    await crowd(30, `crowd30q-${RUN}`, 30, true, serverQuiet);
+    await crowd(45, `crowd45q-${RUN}`, 40, true, serverQuiet);
   } catch (e) {
     check('run', 'finished without an exception', false, e && e.stack);
   } finally {

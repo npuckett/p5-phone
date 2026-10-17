@@ -705,8 +705,86 @@ async function garbage() {
   mock.stop();
 }
 
+// The quiet option: setQuiet(true) puts "quiet":true in the hello. The server's welcome
+// says whether it was used.
+async function quietOption() {
+  const S = 'the quiet option';
+  let reply = (c) => welcome();
+  const mock = new Mock(standard((c) => reply(c)));
+  await mock.start();
+
+  // not asked for: no quiet field in the hello
+  let board = await withBoard(mock, [], async (b) => {
+    await b.waitLine(/^EV connect/, 0, 5000);
+    const hello = JSON.parse(mock.conns[0].texts[0]);
+    check(S, 'without setQuiet() the hello has no quiet field', hello.type === 'hello' && !('quiet' in hello), mock.conns[0].texts[0]);
+    check(S, 'and isQuiet() is false', (await b.state()).quiet === '0');
+  });
+  cleanRun(S, board);
+  mock.conns.length = 0;
+
+  // asked for, and the server agrees (the field comes last in the welcome, after keep)
+  reply = () => welcome({ keep: { expire: 60000, remaining: 59000 }, quiet: true });
+  board = await withBoard(mock, ['--share-quiet', '--early'], async (b) => {
+    await b.waitLine(/^EV connect/, 0, 5000);
+    const hello = JSON.parse(mock.conns[0].texts[0]);
+    check(S, 'setQuiet(true) puts "quiet":true in the hello', hello.quiet === true, mock.conns[0].texts[0]);
+    check(S, 'the rest of the hello is as before (role, early values, empty shared)',
+      hello.me.role === 'board' && hello.me.early === 5 && JSON.stringify(hello.shared) === '{}' && hello.v === 2 && hello.type === 'hello');
+    check(S, 'the quiet field closes the hello properly (the last key)', /,"quiet":true\}$/.test(mock.conns[0].texts[0]));
+    check(S, 'isQuiet() is true when the welcome says quiet (after a keep field)', (await b.state()).quiet === '1');
+    check(S, 'it joined and is connected', (await b.state()).connected === '1');
+  });
+  cleanRun(S, board);
+  mock.conns.length = 0;
+
+  // asked for, an older server ignores it
+  reply = () => welcome();
+  board = await withBoard(mock, ['--share-quiet'], async (b) => {
+    await b.waitLine(/^EV connect/, 0, 5000);
+    check(S, 'an older server\'s welcome has no quiet: isQuiet() is false', (await b.state()).quiet === '0');
+    check(S, 'and the board is still connected', (await b.state()).connected === '1');
+    check(S, 'and says so in the log', !!(await b.waitLine(/quiet was asked for, but the server does not support it/, 0, 1000)));
+  }, true);
+  cleanRun(S, board);
+  mock.conns.length = 0;
+
+  // a welcome too big to read in full still gives quiet
+  reply = () => welcome({ shared: { pad: 'x'.repeat(9000) }, quiet: true });
+  board = await withBoard(mock, ['--share-quiet'], async (b) => {
+    await b.waitLine(/^EV connect/, 0, 5000);
+    const st = await b.state();
+    check(S, 'an oversize welcome still gives quiet', st.quiet === '1' && st.connected === '1', JSON.stringify(st));
+  });
+  cleanRun(S, board);
+  mock.conns.length = 0;
+
+  // guests whose me has a key called quiet do not turn it on
+  reply = () => welcome({ guests: [{ id: 'one', data: { role: 'phone', quiet: true } }], you: { role: 'board', quiet: true } });
+  board = await withBoard(mock, [], async (b) => {
+    await b.waitLine(/^EV connect/, 0, 5000);
+    check(S, 'a guest\'s own value named quiet is not mistaken for the option', (await b.state()).quiet === '0');
+  });
+  cleanRun(S, board);
+  mock.conns.length = 0;
+
+  // the hello after a reconnect carries it again
+  reply = () => welcome({ quiet: true });
+  board = await withBoard(mock, ['--share-quiet'], async (b) => {
+    await b.waitLine(/^EV connect/, 0, 5000);
+    const m = b.mark();
+    mock.conns[0].sock.destroy();
+    check(S, 'the board rejoins', !!(await b.waitLine(/^EV connect/, m, 8000)));
+    const again = mock.conns[1] && mock.conns[1].texts[0] ? JSON.parse(mock.conns[1].texts[0]) : {};
+    check(S, 'the second hello carries quiet too', again.quiet === true, mock.conns[1] && mock.conns[1].texts[0]);
+    check(S, 'and isQuiet() is true again', (await b.state()).quiet === '1');
+  });
+  cleanRun(S, board);
+  mock.stop();
+}
+
 (async () => {
-  const all = { values, framing, sending, sendingMany, patches, events, oversize, reconnect, watchdog, garbage };
+  const all = { values, framing, sending, sendingMany, patches, events, oversize, quietOption, reconnect, watchdog, garbage };
   try {
     for (const name of Object.keys(all)) {
       if (process.env.ONLY && process.env.ONLY !== name) continue;

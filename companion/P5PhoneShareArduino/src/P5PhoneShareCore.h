@@ -71,6 +71,15 @@ class P5PhoneShareCore {
   void setSendInterval(unsigned long ms);   // default 100: at most 10 sends a second
   void setPingInterval(unsigned long ms);   // default 15000
   void setLogger(P5ShareLogger logger);     // 0 turns logging off
+  // Ask the server not to send this board the other guests' me changes. Call it
+  // before begin(). It goes out in the hello, so it takes effect each time the board
+  // joins. A board that reads only shared (the class average, say) should do this:
+  // otherwise every change from every phone goes over the board's slow link to its
+  // Wi-Fi chip. With it on, guestCount(), phoneCount() and the roles stay right,
+  // but guestNumber(), averageGuests() and the like give the values the guests had
+  // when the board joined (and when anyone last joined or left), not live values.
+  // An older server ignores the request and sends everything.
+  void setQuiet(bool on) { _quietWanted = on; }
 
   // ---- Run ----
   void loop();     // call this every time round loop()
@@ -81,6 +90,9 @@ class P5PhoneShareCore {
   bool connected() const { return _state == STATE_ONLINE; }
   bool isHost() const { return _isHost; }
   const char* clientId() const { return _clientId; }
+  // True when the server has agreed not to send the other guests' me changes.
+  // False before joining, when setQuiet() was not called, and with an older server.
+  bool isQuiet() const { return _state == STATE_ONLINE && _quietConfirmed; }
   // "idle", "joining", "connected" or "waiting" (to try again)
   const char* status() const;
   const char* lastError() const { return _lastError; }
@@ -221,6 +233,7 @@ class P5PhoneShareCore {
     bool hasClientId;
     int8_t isHost;          // -1 when the message did not say
     bool sawGuests;
+    bool quiet;             // the welcome said the server is quiet for this board
     bool minimal;           // oversize message: only take type, clientId, isHost
     bool overflow;
     // the op being read (a patch is one op, a batch is several)
@@ -323,6 +336,8 @@ class P5PhoneShareCore {
   char _clientId[40];
   uint32_t _selfHash;
   bool _isHost;
+  bool _quietWanted;
+  bool _quietConfirmed;
   char _lastError[64];
 
   unsigned long _sendMs;

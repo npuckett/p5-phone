@@ -72,7 +72,7 @@ function draw() {
 | # | Sketch | What it shows | Wiring |
 |---|---|---|---|
 | 01 | `ShareJoin` | Join a room. Print the status, the guest count and events. | None |
-| 02 | `ShareLamp` | The Class Lamp. The class's average tilt sets an LED. Reads the Crowd Tilt room from Class 11. | LED and 220 Ω resistor on D9 |
+| 02 | `ShareLamp` | The Class Lamp. The class's average tilt sets an LED. Reads the Crowd Tilt room from Class 11. It is **quiet** (`share.setQuiet(true)`), so it reads only `shared.average` and needs the projector page open. See "A busy room can be too much for the R4". | LED and 220 Ω resistor on D9 |
 | 03 | `ShareSensor` | Send A0 as `me.value`. A button on D2 sends a `press` event. | Potentiometer on A0, optional button D2 to GND |
 
 Each example has its own `arduino_secrets.h`. Never put your real password in a file you share or commit.
@@ -98,6 +98,7 @@ Every call is on the `share` object. Names with a dot, like `"average.x"`, reach
 | `share.joinWiFi(ssid, pass)` | Joins your Wi-Fi. Waits until the board has an address, or 20 seconds. Returns `true` when it worked. Leave `pass` as `""` for an open network. If the Wi-Fi drops later, `loop()` joins again. |
 | `share.begin(host, room)` | Sets up the room. `host` is your server address. It joins when `loop()` runs. |
 | `share.begin(host, room, app)` | The same, with the `app` name your phone sketches pass to `shareSetup()`. The default is `"default"`. |
+| `share.setQuiet(true)` | Asks the server not to send the board the other guests' `me` changes. **Call it before `begin()`.** For a board that reads only `shared`. See "A busy room can be too much for the R4" for what you give up. Needs a server built from `feat/share-quiet` or later. An older server ignores it. |
 | `share.loop()` | **Call this every time round `loop()`.** It reads, sends, pings and reconnects. `share.update()` does the same. |
 | `share.end()` | Leaves the room and stops. |
 | `share.setDebug(true)` | Prints what the library is doing to `Serial`. Call `Serial.begin()` first. |
@@ -110,6 +111,7 @@ The first time round, `loop()` takes a second or two. It is opening the secure c
 |---|---|
 | `share.connected()` | `true` once the server has welcomed the board. |
 | `share.isHost()` | `true` if the board is the room's host. See "Start order and host". |
+| `share.isQuiet()` | `true` once the server has agreed to be quiet for this board. `false` if you did not call `setQuiet(true)`, and `false` with an older server. |
 | `share.status()` | `"idle"`, `"joining"`, `"connected"` or `"waiting"` (to try again). |
 | `share.lastError()` | The last thing that went wrong, as text. |
 | `share.wifiConnected()` | `true` if the board is on the Wi-Fi. |
@@ -134,6 +136,8 @@ The first time round, `loop()` takes a second or two. It is opening the secure c
 | `share.guestsTruncated()` | `true` if the room has more guests than the board can keep. |
 
 Guest numbers are in the order the server listed them. That order can change when someone joins or leaves.
+
+**On a quiet board** (`setQuiet(true)`), `guestCount()`, `phoneCount()`, `guestIs()` and a guest's role stay right. The numbers do not: `guestNumber()`, `guestBool()` and `averageGuests()` give the values the guests had when the board joined, and again each time anyone joins or leaves. They do not update live between those. Read the room's total from `shared` instead, as the Class Lamp does.
 
 ### Write
 
@@ -197,15 +201,36 @@ What is left out:
 
 ## A busy room can be too much for the R4
 
-**The server sends the board every change that every guest makes.** The board cannot ask for less.
+**By default, the server sends the board every change that every guest makes.**
 
 A Crowd Tilt phone sends two values ten times a second. The server passes each one on in a message of about 146 bytes. That was measured with 30 test guests. It comes to 37 KB a second for a class of 30.
 
-The R4 talks to its Wi-Fi chip over a serial link at 115200 baud. That is about 11 KB a second at best. So the R4 can keep up with about **6 to 8 phones** that send ten times a second. With more, the board falls behind, and what it sees gets older. This is worked out from the link speed. It has not been measured on a board.
+The R4 talks to its Wi-Fi chip over a serial link at 115200 baud. That is about 11 KB a second at best. So an R4 that is sent everything can keep up with about **6 to 8 phones** that send ten times a second. With more, the board falls behind, and what it sees gets older. This is worked out from the link speed. It has not been measured on a board.
 
-What helps:
+### The fix: `share.setQuiet(true)`
 
-- Read a total that one page works out. The Class 11 projector pages write `shared.average` about five times a second. Reading that is cheap. Adding up every phone yourself is not.
+Most boards do not need the phones' values. A lamp or a display reads one total, which the projector page adds up and writes to `shared.average`. Say so before `begin()`:
+
+```cpp
+share.setQuiet(true);   // before begin()
+share.begin("https://p5-phone-share.your-name.workers.dev", "my-room");
+```
+
+The server then leaves the other guests' `me` changes out for this board. Everything else still comes: `shared` (every change), events, and who joins and leaves. With 29 phones and a projector the room sends the board about 5 messages a second, the `shared.average` writes, instead of about 290.
+
+What you give up:
+
+- **`averageGuests()` and the other guest values are not live.** `guestNumber()`, `guestBool()` and `averageGuests()` give the values each guest had when the board joined, and again each time anyone joins or leaves. Between those they stand still. A board that needs to add up the phones itself cannot be quiet.
+- **Counts and roles stay right.** `guestCount()`, `phoneCount()`, `phoneCount("phone")` and `guestIs(i, "role", "phone")` are correct. Set the role in the phone's `me` before it joins, as the Class 11 examples do.
+- **The projector page must be open.** It is the one that adds the phones up. A quiet board without a projector page has no total to read.
+
+Check `share.isQuiet()`. It is `true` once the server has agreed. **The server must be built from p5-phone's `feat/share-quiet` branch or later** (redeploy it with `npx wrangler deploy`). An older server ignores the request. Then `isQuiet()` stays `false`, the board still works, and it is sent everything, so the 6 to 8 phones limit applies again.
+
+One cost stays. Each time anyone joins or leaves, the server sends the board the whole guest list, with every guest's `me` as it is then. For 30 phones that is about 2.8 KB a message, and about 45 KB in all while a class of 30 joins one by one. A class joins over a minute or two, so it is far below the link speed. It is also below `P5PHONE_SHARE_MAX_MESSAGE`. A room of 60 phones with bigger `me` objects could pass that size. The board then skips the list and `guestsTruncated()` turns `true`.
+
+Other ways to help:
+
+- Read a total that one page works out. The Class 11 projector pages write `shared.average` about five times a second.
 - Slow the phones down. In Crowd Tilt, `sendEvery = 500` in the phone sketch cuts the traffic to a fifth.
 - Use a smaller room for the board.
 - An ESP32 board has Wi-Fi on the chip. It does not have this limit.
@@ -251,7 +276,7 @@ You do not need this to use the library. It helps if you build something else th
 The wire protocol is written down in `companion/P5PhoneShare/PROTOCOL.md`. This library speaks version 2:
 
 - It opens `wss://<host>/parties/share-room/<app>%3A<room>`. The room key is `app:room`, passed through `encodeURIComponent`.
-- It sends `hello` with `"me":{"role":"board", ...}` and an empty `shared`.
+- It sends `hello` with `"me":{"role":"board", ...}` and an empty `shared`. After `setQuiet(true)` it adds `"quiet":true`. The server's `welcome` then says `"quiet":true` if it agreed.
 - It reads `welcome`, `presence`, `patch`, `batch`, `host`, `emit` and `error`.
 - It sends changes as `batch` messages with `"scope":"me"` or `"scope":"shared"`, and events as `emit`.
 - It pings every 15 seconds. A server that does not answer for three times that long is treated as gone.
@@ -281,7 +306,7 @@ NODE_PATH=/path/to/p5-phone/node_modules BOARD_BIN=/path/to/board_host \
   node test/e2e-share.js
 ```
 
-The mock tests send fragmented messages, pings in the middle of a message, one byte at a time, oversize messages, bad JSON, a close, a dropped connection, an HTTP error and silence. They also send 3000 randomly damaged messages. The end-to-end test uses p5-phone's own `shareSetup()` in headless Chromium, and 30 and 45 guests that each send ten times a second.
+The mock tests check the quiet option too: that the hello carries it (and only after `setQuiet(true)`), that a welcome with `quiet` sets `isQuiet()`, that an older server's welcome leaves it `false`, and that a reconnect asks again. The mock tests send fragmented messages, pings in the middle of a message, one byte at a time, oversize messages, bad JSON, a close, a dropped connection, an HTTP error and silence. They also send 3000 randomly damaged messages. The end-to-end test uses p5-phone's own `shareSetup()` in headless Chromium, and 30 and 45 guests that each send ten times a second. It then does the same with a quiet board (`board_host --share-quiet`). It first asks the server whether it knows the quiet option. Against one that does, the quiet board is sent none of the guests' `me` changes and still gets `shared`, events, joins and leaves. Against an older one, it checks that the request is ignored and the board is sent everything.
 
 ## Needs a real board
 
@@ -290,7 +315,7 @@ None of these has been run yet:
 1. **TLS to `workers.dev` from the R4.** Does the Wi-Fi chip's built-in list of trusted certificate authorities cover Cloudflare's certificate? The `tests/r4-wifi-check` sketch in the course examples repo checks an HTTPS request to a host.
 2. **How long `loop()` takes.** Each call makes one or two requests to the Wi-Fi chip. Check that the lamp still feels smooth.
 3. **Memory in a real room.** The global variables are known. The heap and the stack with 20 to 30 guests are not.
-4. **The serial-link limit.** The "6 to 8 phones" figure comes from the baud rate.
+4. **The serial-link limit.** The "6 to 8 phones" figure comes from the baud rate. Also try the Class Lamp (it is quiet) with 20 to 30 phones, and see whether `share.messagesReceived()` stays low and the lamp stays smooth.
 5. **Reconnecting.** Switch the hotspot off and on. Restart the server. Watch `reconnects()`.
 6. **Pongs from the real server.** The local server (`wrangler dev`) answers the board's pings. If Cloudflare did not, the board would drop and rejoin every 45 seconds, and `reconnects()` would climb in a quiet room.
 7. **A board that is unplugged.** How long it stays in the guest list.

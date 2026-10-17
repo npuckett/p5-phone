@@ -10,6 +10,11 @@
  *
  *   CLASS_11_DIR=/path/to/f26-atelier1-examples/class-11 BOARD_BIN=... SHARE_URL=... \
  *   NODE_PATH=/path/to/p5-phone/node_modules node test/e2e-crowd-tilt.js
+ *
+ * With BOARD_QUIET=1 the board calls setQuiet(true), as the 02_ShareLamp example does. It then
+ * reads only shared.average, and the server (built from feat/share-quiet or later) sends it
+ * none of the phones' me changes. Against an older server the request is ignored, and the
+ * checks are the same as without BOARD_QUIET.
  */
 
 const fs = require('fs');
@@ -25,6 +30,7 @@ if (!DIR) {
   process.exit(2);
 }
 const ROOM = 'ct-' + Date.now().toString(36);
+const BOARD_QUIET = process.env.BOARD_QUIET === '1';
 
 const types = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css' };
 const web = http.createServer((req, res) => {
@@ -67,7 +73,7 @@ async function open(browser, origin, which) {
       phones.push(p);
     }
 
-    board = new Board(SHARE_URL, ROOM, 'default', []);
+    board = new Board(SHARE_URL, ROOM, 'default', BOARD_QUIET ? ['--share-quiet'] : []);
     check(S, 'board joins the room the pages are in', !!(await board.waitLine(/^EV connect/, 0, 10000)));
     const three = await until(async () => (await board.state()).guests === '3', 6000);
     const st = await board.state();
@@ -81,16 +87,35 @@ async function open(browser, origin, which) {
       const m = l && l.match(/(?:number=|= )(-?[\d.eE+-]+)/);
       return m ? parseFloat(m[1]) : null;
     };
-    const avg = await until(async () => Math.abs((await q('avg x phone', 'avg x')) - 0.5) < 0.02, 6000);
-    check(S, 'averageGuests("x", 0, "phone") is 0.5', !!avg, await q('avg x phone', 'avg x'));
+    // Did the server agree to be quiet? An older server ignores the request.
+    const quiet = BOARD_QUIET && (await board.state()).quiet === '1';
+    if (BOARD_QUIET) {
+      rows.push({ scenario: S, name: quiet ? 'INFO the server agreed to be quiet (isQuiet is true)' : 'INFO the server is older: it ignored setQuiet(true) (isQuiet is false)', ok: true, detail: '' });
+    }
+    if (!quiet) {
+      const avg = await until(async () => Math.abs((await q('avg x phone', 'avg x')) - 0.5) < 0.02, 6000);
+      check(S, 'averageGuests("x", 0, "phone") is 0.5', !!avg, await q('avg x phone', 'avg x'));
+    }
     const sharedX = await until(async () => Math.abs((await q('shared average.x', 'shared average.x')) - 0.5) < 0.02, 6000);
     check(S, 'shared average.x from the projector is 0.5', !!sharedX, await q('shared average.x', 'shared average.x'));
     check(S, 'shared average.n is 2', (await q('shared average.n', 'shared average.n')) === 2);
     check(S, 'shared average.y is 0', (await q('shared average.y', 'shared average.y')) === 0);
     check(S, 'hasShared("average.n") is true', /has=1/.test(await board.ask('shared average.n', /^OUT shared average.n/)));
-    check(S, 'both ways agree', Math.abs((await q('avg x phone', 'avg x')) - (await q('shared average.x', 'shared average.x'))) < 0.03);
+    if (quiet) {
+      // The board is not sent the phones' me changes, so averageGuests() cannot follow the tilt.
+      await sleep(800);
+      const gx = await q('avg x phone', 'avg x');
+      check(S, 'a quiet board\'s averageGuests() does not follow the tilt (that is why the lamp reads shared.average)', Math.abs(gx - 0.5) > 0.2, gx);
+      const m0 = parseInt((await board.state()).in, 10);
+      await sleep(1000);
+      const perSecond = parseInt((await board.state()).in, 10) - m0;
+      // Two phones at ten a second would be about 20 a second. The projector writes shared.average a few times a second.
+      check(S, 'a quiet board is sent at most the projector\'s shared.average writes, not the phones\' ten-a-second updates', perSecond <= 8, `${perSecond} messages in 1 s`);
+    } else {
+      check(S, 'both ways agree', Math.abs((await q('avg x phone', 'avg x')) - (await q('shared average.x', 'shared average.x'))) < 0.03);
+    }
     check(S, 'role is phone for the phones', /= 1/.test(await board.ask('is 0 role phone', /^OUT is/)) && /= 1/.test(await board.ask('is 1 role phone', /^OUT is/)));
-    check(S, 'the average without a role skips the projector (it has no x anyway)', Math.abs((await q('avg x', 'avg x')) - 0.5) < 0.02);
+    if (!quiet) check(S, 'the average without a role skips the projector (it has no x anyway)', Math.abs((await q('avg x', 'avg x')) - 0.5) < 0.02);
 
     // the board shows up on the pages as a guest with role board, and the phones do not count it
     const boardSeen = await phones[1].evaluate(() => window.guests.some((g) => g.role === 'board'));
@@ -99,8 +124,10 @@ async function open(browser, origin, which) {
 
     await phones[0].keyboard.up('ArrowRight');
     await phones[0].keyboard.down('ArrowLeft');
-    const flipped = await until(async () => Math.abs((await q('avg x phone', 'avg x')) + 0.5) < 0.02, 6000);
-    check(S, 'holding the left arrow gives -0.5', !!flipped);
+    const flipped = quiet
+      ? await until(async () => Math.abs((await q('shared average.x', 'shared average.x')) + 0.5) < 0.02, 6000)
+      : await until(async () => Math.abs((await q('avg x phone', 'avg x')) + 0.5) < 0.02, 6000);
+    check(S, 'holding the left arrow gives -0.5' + (quiet ? ' in shared.average.x' : ''), !!flipped);
     await phones[0].keyboard.up('ArrowLeft');
 
     for (const p of [projector, ...phones]) check(S, 'page had no errors', p.errors.length === 0, p.errors.join(' | '));

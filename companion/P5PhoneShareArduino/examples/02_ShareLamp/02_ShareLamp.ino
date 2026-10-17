@@ -17,8 +17,16 @@
  *     Its me.role is "phone".
  *   - The projector page adds them up and writes shared.average = { x, y, n }
  *     about five times a second. n is the number of phones.
- * The lamp reads shared.average. If the projector page is not open, the lamp
- * averages the phones itself.
+ * The lamp reads only shared.average, so the projector page has to be open.
+ *
+ * The lamp is QUIET: share.setQuiet(true) asks the server not to send it the
+ * phones' me changes. The board's link to its Wi-Fi chip is slow, and a room of
+ * phones sends thousands of those a second. A quiet board gets only what it
+ * needs: shared.average, events, and who joins and leaves. The price is that it
+ * cannot add the phones up itself, because it is not sent their live values.
+ * This needs a server built from p5-phone's feat/share-quiet branch or later.
+ * An older server ignores the request and sends everything, and then the R4
+ * keeps up with about 6 to 8 phones.
  *
  * Start the projector page before you start the board. The first one into an
  * empty room sets up the shared object.
@@ -50,6 +58,7 @@ void setup() {
     Serial.println("Could not join Wi-Fi yet. The board will keep trying.");
   }
   share.setDebug(true);
+  share.setQuiet(true);  // call this before begin(): the lamp reads only shared.average
   if (!share.begin(SECRET_SHARE_HOST, ROOM)) {
     Serial.print("begin() failed: ");
     Serial.println(share.lastError());
@@ -59,17 +68,14 @@ void setup() {
 void loop() {
   share.loop();  // always call this
 
-  // 1. Read the class. x is tilt left to right, from -1 to 1.
+  // 1. Read the class. x is tilt left to right, from -1 to 1. The projector page
+  //    has added the phones up for us.
   float x = 0;
   int phones = 0;
-  if (share.hasShared("average.n")) {
-    // The projector page has added the phones up for us.
+  bool haveAverage = share.hasShared("average.n");
+  if (haveAverage) {
     x = share.sharedNumber("average.x");
     phones = (int)share.sharedNumber("average.n");
-  } else {
-    // No projector page. Add them up here.
-    x = share.averageGuests("x", 0, "phone");
-    phones = share.phoneCount("phone");
   }
 
   // 2. Turn it into a brightness. -1 is dark and 1 is full. Nobody there: dark.
@@ -98,6 +104,8 @@ void loop() {
     Serial.print("   average x ");
     Serial.print(x);
     Serial.print("   lamp ");
-    Serial.println(lamp);
+    Serial.print(lamp);
+    if (share.connected() && !haveAverage) Serial.print("   (waiting for the projector page)");
+    Serial.println();
   }
 }
