@@ -127,6 +127,7 @@ class GazeDetector {
     let options = {
       maxFaces: 1,            // Only detect 1 face
       refineLandmarks: false, // Faster without refinement
+      runtime: 'mediapipe',   // Use MediaPipe runtime (loads from jsDelivr, not Kaggle)
       flipped: false          // Camera handles mirroring
     };
     

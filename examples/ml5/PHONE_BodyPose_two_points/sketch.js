@@ -113,7 +113,7 @@ function setup() {
     // Configure ML5 BodyPose (BlazePose) AFTER camera is ready
     let options = {
       runtime: 'mediapipe',               // Use MediaPipe runtime
-      modelType: 'MULTIPOSE_LIGHTNING',   // Fast model for phone
+      modelType: 'lite',                  // Fast model for phone ('lite', 'full' or 'heavy')
       enableSmoothing: true,              // Smooth tracking
       minPoseScore: 0.25,                 // Minimum confidence threshold
       multiPoseMaxDimension: 256,         // Resolution (lower = faster)
