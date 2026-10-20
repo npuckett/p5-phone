@@ -1443,9 +1443,10 @@ function gotSpeech() {
 
 | Function | Purpose | Parameters |
 |----------|---------|------------|
-| `createPhoneCamera(active, mirror, mode)` | Create new camera instance | active: 'user' or 'environment'<br>mirror: true/false<br>mode: 'fitHeight', 'cover', 'contain', 'fixed' |
+| `createPhoneCamera(active, mirror, mode)` | Create new camera instance | active: 'user' or 'environment'<br>mirror: true/false<br>mode: 'fitHeight', 'fitWidth', 'cover', 'contain', 'fixed' |
 | `enableCameraTap(message)` | Tap to enable camera | Optional message string |
 | `cam.onReady(callback)` | Execute code when camera ready | Callback function |
+| `image(cam)` / `image(cam, x, y, w, h)` | Draw the camera on the whole canvas, or inside a rectangle | See [Drawing the camera](#drawing-the-camera) |
 | `cam.mapKeypoint(keypoint)` | Map single ML5 keypoint to screen | ML5 keypoint object |
 | `cam.mapKeypoints(keypoints)` | Map array of ML5 keypoints | Array of ML5 keypoints |
 | `cam.mapBox(box)` | Map single ML5 bounding box to screen | ML5 detection object with x, y, width, height |
@@ -1502,7 +1503,7 @@ function draw() {
   
   // Draw camera feed
   if (cam.ready) {
-    image(cam, 0, 0);  // PhoneCamera handles positioning automatically
+    image(cam);  // The mode lays the camera out on the canvas
   }
   
   // Draw tracked face keypoints
@@ -1529,19 +1530,39 @@ With p5-phone 1.15.4 and earlier under the unminified p5.js 2.2.3 or later (`p5.
 
 **Display Modes:**
 
+Each mode lays the video out on the canvas, or inside the rectangle passed to `image(cam, x, y, w, h)`, centered.
+
 | Mode | Behavior |
 |------|----------|
 | `'fitHeight'` | Scale video to canvas height (default, recommended) |
+| `'fitWidth'` | Scale video to canvas width |
 | `'cover'` | Fill entire canvas (may crop video) |
 | `'contain'` | Fit entire video in canvas (may show letterboxing) |
 | `'fixed'` | Fixed size (set with `cam.fixedWidth`, `cam.fixedHeight`) |
+
+#### Drawing the camera
+
+`image(cam)` lays the camera out on the whole canvas by its mode. So do `image(cam, 0, 0)` and `image(cam, 0, 0, width, height)`, which give the same picture.
+
+`image(cam, x, y, w, h)` lays it out inside that rectangle instead, by the same mode, and keeps it there. `'cover'`, `'fitHeight'` and `'fitWidth'` can be larger than the rectangle; the part outside is cut off, as the canvas edge cuts off the rest on the whole canvas. Mirroring flips the picture in place. `imageMode(CENTER)` and `imageMode(CORNERS)` work as they do for `image()`.
+
+```javascript
+// A thumbnail in the top-right corner, the whole camera picture letterboxed in it
+cam = createPhoneCamera('user', true, 'contain');
+// ...
+image(cam, width - 170, 10, 160, 120);
+```
+
+The map helpers and `cam.getDimensions()` follow the rectangle of the most recent `image(cam, x, y, w, h)`, so `cam.mapKeypoint()` lands on the thumbnail. After `image(cam)` they follow the whole canvas again. If you draw the camera twice in a frame, map after the draw you want to map to.
+
+p5-phone 1.15.4 and earlier ignore `x`, `y`, `w` and `h`: `image(cam, x, y, w, h)` fills the canvas like `image(cam)`. With those versions, draw a thumbnail with `image(cam.video, x, y, w, h)`. That stretches the video to the rectangle, does not mirror it, and the map helpers still map to the whole canvas.
 
 **Coordinate Mapping:**
 
 The `mapKeypoint()`, `mapKeypoints()`, `mapBox()`, and `mapBoxes()` functions automatically handle:
 - Video-to-canvas scaling
 - Mirror transformation (for front camera)
-- Offset positioning (for different display modes)
+- Offset positioning (for different display modes, and for the rectangle passed to `image(cam, x, y, w, h)`)
 - 3D coordinates (preserves z-depth from BlazePose)
 
 ```javascript

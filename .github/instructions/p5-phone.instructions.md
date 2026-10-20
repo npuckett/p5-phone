@@ -139,6 +139,7 @@ debugError('error');   // Red error
 - **Torch / flashlight** works on iPhone (iOS 17.4+) and Android Chrome. It requires HTTPS and camera permission, and is controlled through a rear camera stream. Use `torchOn()`, `torchOff()`, `toggleTorch()`, or `setTorch(value)` after `enableTorch*()` or `enablePermissions*(['torch'])`. `isTorchSupported()` is `false` on phones with no rear flash and in older browsers.
 - **NFC** is Android-only (Chrome 89+). Define `nfcRead(message, serialNumber)` in your sketch to receive tag data. Use `setNfcTagAlias(id, alias)` and `isNfcTag(aliasOrId)` for named tag workflows. Use `stopNfc()` to stop scanning.
 - **PhoneCamera + ML5**: Use `cam.mapKeypoint()` / `cam.mapKeypoints()` for landmark models and `cam.mapBox()` / `cam.mapBoxes()` for object-detection boxes. Set ML5 `flipped: false` when available because PhoneCamera handles mirroring.
+- **Drawing PhoneCamera**: `image(cam)` fills the canvas by the camera's mode. `image(cam, x, y, w, h)` lays it out inside that rectangle by the same mode, and the map helpers follow the most recent rectangle. p5-phone 1.15.4 and earlier ignore `x, y, w, h`; with those, draw a thumbnail with `image(cam.video, x, y, w, h)` (not mirrored, and the map helpers still map to the whole canvas).
 - `enableSpeech*` only activates the audio context — create your own `p5.SpeechRec` object after.
 - `enableAll*` combines sensors + microphone (not speech or camera). Use `enablePermissions*` for custom hardware combinations.
 

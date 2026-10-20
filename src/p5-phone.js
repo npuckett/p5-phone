@@ -5209,6 +5209,9 @@ class PhoneCamera {
     this._ready = false;
     this._p5Instance = window;
     this._onReadyCallback = null;
+    // The rectangle of the last image(cam, x, y, w, h), or null for the whole canvas.
+    // getDimensions() and the map* helpers lay the camera out inside it.
+    this._drawRect = null;
     
     // Store reference to createCapture for later use
     this._createCaptureRef = null;
@@ -5438,6 +5441,8 @@ class PhoneCamera {
   
   /**
    * Get dimension information for the current display mode
+   * Inside the rectangle of the last image(cam, x, y, w, h), or the whole canvas after
+   * image(cam) or before the camera is drawn.
    * Returns: { x, y, width, height, scaleX, scaleY }
    */
   getDimensions() {
@@ -5453,11 +5458,15 @@ class PhoneCamera {
       return { x: 0, y: 0, width: 0, height: 0, scaleX: 1, scaleY: 1 };
     }
     
-    // Get actual canvas DISPLAY dimensions (not drawing buffer dimensions)
-    // In p5.js, the width/height globals represent the logical canvas size
+    // The area the camera is laid out in: the rectangle passed to image(cam, x, y, w, h),
+    // or the canvas. For the canvas, use its DISPLAY dimensions (not drawing buffer
+    // dimensions): in p5.js, the width/height globals represent the logical canvas size
     // which already accounts for pixel density in recent versions
-    const canvasWidth = (typeof width !== 'undefined') ? width : window.innerWidth;
-    const canvasHeight = (typeof height !== 'undefined') ? height : window.innerHeight;
+    const area = this._drawRect;
+    const areaX = area ? area.x : 0;
+    const areaY = area ? area.y : 0;
+    const canvasWidth = area ? area.width : ((typeof width !== 'undefined') ? width : window.innerWidth);
+    const canvasHeight = area ? area.height : ((typeof height !== 'undefined') ? height : window.innerHeight);
     
     let drawWidth, drawHeight, drawX, drawY;
     
@@ -5501,8 +5510,8 @@ class PhoneCamera {
     }
     
     return {
-      x: drawX,
-      y: drawY,
+      x: drawX + areaX,
+      y: drawY + areaY,
       width: drawWidth,
       height: drawHeight,
       scaleX: drawWidth / videoWidth,
@@ -5647,16 +5656,17 @@ class PhoneCamera {
   
   /**
    * Custom draw method for p5.image() compatibility
-   * This allows image(cam, x, y) to work
+   * image(cam) and image(cam, x, y) lay the camera out on the whole canvas;
+   * image(cam, x, y, w, h) lays it out inside that rectangle, by the same mode, and
+   * clips it there. rect is { x, y, width, height } or null.
    */
-  _draw(p5Instance = null) {
+  _draw(p5Instance = null, rect = null) {
+    this._drawRect = rect;
+
     const videoElement = this.videoElement;
     if (!this._ready || !this._video || !videoElement || videoElement.readyState < 2) return;
     
     const dims = this.getDimensions();
-    
-    // Get canvas display dimensions for mirroring
-    const canvasWidth = (typeof width !== 'undefined') ? width : window.innerWidth;
     
     // Debug: log what we're drawing (once)
     if (!this._drawDebugLogged) {
@@ -5665,7 +5675,7 @@ class PhoneCamera {
         y: dims.y,
         width: dims.width,
         height: dims.height,
-        canvasWidth: canvasWidth,
+        rect: rect,
         mirror: this._mirror
       });
       this._drawDebugLogged = true;
@@ -5689,18 +5699,26 @@ class PhoneCamera {
 
     // Save current drawing state
     pushState();
+    context.save();
+
+    // In a rectangle, cover, fitWidth and fitHeight can be larger than it: keep the
+    // camera inside, as the canvas edge does for the whole canvas
+    if (rect) {
+      context.beginPath();
+      context.rect(rect.x, rect.y, rect.width, rect.height);
+      context.clip();
+    }
     
     // Apply mirroring if needed
     if (this._mirror) {
-      // Mirror by flipping around the center of the canvas
-      translateCanvas(canvasWidth, 0);
+      // Mirror by flipping around the center of the drawn video, so it stays in place
+      // (for the whole canvas that is the canvas center: every mode centers the video)
+      translateCanvas(2 * dims.x + dims.width, 0);
       scaleCanvas(-1, 1);
-      // Draw at the same logical position
-      context.drawImage(videoElement, dims.x, dims.y, dims.width, dims.height);
-    } else {
-      context.drawImage(videoElement, dims.x, dims.y, dims.width, dims.height);
     }
+    context.drawImage(videoElement, dims.x, dims.y, dims.width, dims.height);
     
+    context.restore();
     popState();
   }
 }
@@ -5839,13 +5857,45 @@ window.flashlightOff = flashlightOff;
 window.toggleFlashlight = toggleFlashlight;
 window.stopFlashlight = stopFlashlight;
 
+// The rectangle image(cam, x, y, w, h) asks for, in canvas coordinates after imageMode(),
+// or null when w and h are not given. A 9-argument call's source rectangle is ignored.
+function _phoneCameraImageRect(pInst, args) {
+  const x = Number(args[1]);
+  const y = Number(args[2]);
+  const w = Number(args[3]);
+  const h = Number(args[4]);
+  if (args.length < 5 || ![x, y, w, h].every(Number.isFinite)) return null;
+
+  const renderer = pInst && pInst._renderer;
+  const mode = renderer && ((renderer.states && renderer.states.imageMode) || renderer._imageMode);
+  let left = x;
+  let top = y;
+  let right = x + w;
+  let bottom = y + h;
+  if (mode === 'center') {
+    left = x - w / 2;
+    top = y - h / 2;
+    right = x + w / 2;
+    bottom = y + h / 2;
+  } else if (mode === 'corners') {
+    right = w;
+    bottom = h;
+  }
+  return {
+    x: Math.min(left, right),
+    y: Math.min(top, bottom),
+    width: Math.abs(right - left),
+    height: Math.abs(bottom - top)
+  };
+}
+
 // image(cam, ...) draws a PhoneCamera; anything else goes to p5's image()
 function _withPhoneCameraImage(image) {
   return function(...args) {
     if (args[0] instanceof PhoneCamera) {
-      // Always use auto-positioning for PhoneCamera
-      // The camera calculates the correct position based on mode (fitHeight, fitWidth, etc)
-      args[0]._draw(this);
+      // image(cam) and image(cam, x, y): the mode lays the camera out on the canvas.
+      // image(cam, x, y, w, h): the mode lays it out inside that rectangle.
+      args[0]._draw(this, _phoneCameraImageRect(this, args));
       return;
     }
     return image.apply(this, args);

@@ -22,6 +22,7 @@
     "test:qr": "node test-desktop-qr.js",
     "test:focus": "node test-iframe-focus.js",
     "test:camera-forms": "node test-camera-forms.js",
+    "test:camera-rect": "node test-camera-rect.js",
     "prepublishOnly": "npm run build",
     "prepare": "npm run build",
     "version": "echo \"Version bumped to $npm_package_version\"",

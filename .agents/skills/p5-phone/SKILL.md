@@ -98,7 +98,7 @@ The most common failure mode is a model **hand-rolling hardware plumbing** (a ra
 | How fast it is turning | `rotationX - pRotationX` (and Y, Z) each frame, or `deviceTurned()` with `turnAxis` | p5.js has **no** rotation-rate globals (see the trap below) |
 | Motion events / thresholds | `deviceMoved()`, `deviceShaken()`, `setMoveThreshold()`, `setShakeThreshold()`, `deviceOrientation` | define the callbacks as globals |
 | Touch / pointer input | `mousePressed()`, `mouseDragged()`, `mouseReleased()`, `mouseX`, `mouseY`, `touches[]` | p5.js 2 unifies mouse+touch under the pointer model; use `touches[]` for multitouch, and `touches.length > 0` for "a finger is down" (`mouseIsPressed` turns false when any one finger lifts). Do **not** add your own `addEventListener('touchstart', …)` |
-| Drawing the camera feed | `image(cam, x, y, w, h)` + `cam.mapKeypoint()/mapBox()` | `PhoneCamera` integrates with p5's `image()`; map ML5 results with its helpers, not manual video compositing. Under the unminified p5.js 2.2.3+, p5-phone 1.15.4 and earlier log a harmless "Expected Image or Element" warning each frame; the camera still draws |
+| Drawing the camera feed | `image(cam)`, or `image(cam, x, y, w, h)` for a thumbnail, + `cam.mapKeypoint()/mapBox()` | `PhoneCamera` integrates with p5's `image()`; map ML5 results with its helpers, not manual video compositing. `image(cam)` fills the canvas by the camera's mode; `image(cam, x, y, w, h)` lays it out in that rectangle by the same mode, and the map helpers follow it. p5-phone 1.15.4 and earlier ignore `x, y, w, h` and fill the canvas: there, draw a thumbnail with `image(cam.video, x, y, w, h)` (stretched, not mirrored, map helpers still map to the canvas). Under the unminified p5.js 2.2.3+, 1.15.4 and earlier also log a harmless "Expected Image or Element" warning each frame; the camera still draws |
 | Microphone level / analysis | `p5.AudioIn`, `p5.Amplitude`, `p5.FFT` (p5.sound) | not a raw Web Audio graph |
 | Generated sound | `p5.Oscillator`, `p5.Envelope` (p5.sound) | prefer over `loadSound()` for portability |
 | Loading images/audio/JSON/font | `await loadImage()/loadSound()/loadJSON()/loadFont()` in `async setup()` | p5.js 2: `load*` return Promises — no `preload()`. See the `p5js-2x` skill |
@@ -324,7 +324,8 @@ function gotResults(results) {
 Coordinate-mapping methods (video space → display space, mirror-aware):
 
 - `cam.onReady(callback)` — safe point to start ML5.
-- `cam.getDimensions()` → `{ x, y, width, height, scaleX, scaleY }`.
+- `cam.getDimensions()` → `{ x, y, width, height, scaleX, scaleY }`: where the video is drawn.
+- These follow the most recent `image(cam, x, y, w, h)` rectangle; after `image(cam)` (or before the first draw) they follow the whole canvas. Drawing the camera twice in a frame (full screen and a thumbnail), map after the draw you want to map to.
 - `cam.mapPoint(x, y)` → `{ x, y }`.
 - `cam.mapKeypoint(keypoint)` / `cam.mapKeypoints(keypoints)`.
 - `cam.mapBox(box)` / `cam.mapBoxes(boxes)`.

@@ -110,6 +110,7 @@ enableMicTap('Tap for the microphone');`,
     ],
     items: [
       { name: 'createPhoneCamera', signature: "createPhoneCamera(active = 'user', mirror = true, mode = 'fitHeight')", summary: 'Creates a PhoneCamera instance. active is user or environment; mode can be fitHeight, fitWidth, cover, contain, or fixed.', tags: ['camera', 'ml5'] },
+      { name: 'image(cam)', signature: 'image(cam) or image(cam, x, y, w, h)', summary: 'Draws the camera with p5 image(). Without w and h the mode lays it out on the whole canvas; with them it lays it out inside that rectangle, mirrored in place, and the map helpers follow the rectangle. p5-phone 1.15.4 and earlier ignore x, y, w and h.', tags: ['camera', 'drawing'] },
       { name: 'cam.onReady', signature: 'cam.onReady(callback)', summary: 'Runs a callback once the camera video element is ready. Initialize ML5 models inside this callback.', tags: ['camera', 'callback'] },
       { name: 'cam.mapKeypoint', signature: 'cam.mapKeypoint(keypoint)', summary: 'Maps one ML5 keypoint from video coordinates into canvas coordinates while handling scaling, offsets, and mirroring.', tags: ['ml5', 'keypoints'] },
       { name: 'cam.mapBox', signature: 'cam.mapBox(box)', summary: 'Maps one object-detection bounding box. Supports x/y/width/height and xMin/yMin/xMax/yMax shapes.', tags: ['ml5', 'boxes'] }
