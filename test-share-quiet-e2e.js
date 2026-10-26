@@ -8,7 +8,8 @@
  * compatibility checks, the last released server on 8803), then
  *   1. talks to the server over raw WebSockets (what a quiet connection is and is not sent,
  *      and how many messages come out of a room of 30 phones), and
- *   2. drives emulated phones in Chromium with the real client (src/p5-phone.js).
+ *   2. drives emulated phones in Chromium with the real client (src/p5-phone.js), including
+ *      a quiet phone whose hello arrives late while another phone sends me changes.
  *
  * The compatibility checks need the last release's code, which has no quiet option: they
  * read it with `git archive <ref>`, where the ref is v1.15.4 or SHARE_OLD_REF. (v1.15.4's
@@ -355,6 +356,29 @@ async function wireChecks(worker) {
   check(S, 'and shared still reaches it', !!(await a.waitFor((m) => m.type === 'patch' && m.scope === 'shared' && m.path === 'ok')));
   [a, b].forEach((w) => w.close());
 
+  // a connection that has not sent hello yet: the server does not know yet whether it is
+  // quiet, and it sends it nothing; its welcome carries everyone's me as it is then
+  S = 'wire: before hello';
+  a = await joinWire(HOST, R('pre'), { me: { role: 'phone', name: 'n' } });
+  const w = new Wire(HOST, R('pre'));
+  await w.ready;
+  for (let i = 1; i <= 5; i++) a.send({ type: 'patch', scope: 'me', path: 'x', value: i });
+  a.send({ type: 'batch', ops: [{ scope: 'me', path: 'y', value: 1 }, { scope: 'shared', path: 's', value: 1 }] });
+  a.send({ type: 'emit', name: 'wave' });
+  await sleep(400);
+  check(S, 'a connection that has not sent hello is sent no me change, shared change or event', w.msgs.length === 0,
+    w.msgs.map((m) => m.type).join(','));
+  const wel = await w.hello({ me: { role: 'phone', name: 'q' }, quiet: true });
+  const n = wel && entry(wel.guests, a.id);
+  check(S, 'its first message is the welcome, with the name and the latest values',
+    w.msgs[0] && w.msgs[0].type === 'welcome' && wel.quiet === true && n && n.data.name === 'n' && n.data.x === 5 && n.data.y === 1
+    && eq(wel.shared, { s: 1 }), JSON.stringify(n));
+  m1 = [w.mark()];
+  a.send({ type: 'patch', scope: 'me', path: 'x', value: 6 });
+  await sleep(300);
+  check(S, 'and once joined it is quiet', w.meOps(m1[0]).length === 0);
+  [a, w].forEach((x) => x.close());
+
   // the same thing against a server that has no quiet option
   if (global.__oldRunning) {
     S = 'wire: an older server';
@@ -514,7 +538,7 @@ async function rateChecks() {
 let p5Body = null;
 const P5_1 = '/node_modules/p5/lib/p5.js';
 
-function sketch({ config }) {
+function sketch({ config, draw = 'background(40);' }) {
   return `
 window.evlog = [];
 function setup(){
@@ -522,12 +546,21 @@ function setup(){
   window.setupResult = shareSetup(${JSON.stringify(config)});
   window.ready = true;
 }
-function draw(){ background(40); }
+function draw(){ ${draw} }
 function shareReady(){ evlog.push('ready'); }
 function shareReceive(p, v){ evlog.push('recv:' + p); }
 function shareEvent(n, d){ evlog.push('event:' + n); }
 function shareClosed(){ evlog.push('closed'); }`;
 }
+
+// A sketch that draws every guest's name, as class sketches do. p5.js 2.x stops for good
+// after one error in draw(), so it also counts the frames that met a guest with no name.
+const DRAW_NAMES = `background(40);
+  window.drawn = (window.drawn || 0) + 1;
+  for (const g of guests) {
+    if (typeof g.name !== 'string') window.nameless = (window.nameless || 0) + 1;
+    text(g.name, 10, 20);
+  }`;
 
 function html(p5Src, body) {
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -546,14 +579,25 @@ async function route(p, pageHtml, lib) {
   });
 }
 
-async function openPhone(browser, { config, lib = LIB }) {
+// helloDelay holds back the phone's hello, as a slow network does: for that long it is
+// connected to the room but has not joined it.
+async function openPhone(browser, { config, lib = LIB, helloDelay = 0, draw }) {
   const ctx = await browser.newContext(devices['Pixel 7']);
+  if (helloDelay) {
+    await ctx.addInitScript((delay) => {
+      const orig = WebSocket.prototype.send;
+      WebSocket.prototype.send = function (d) {
+        if (String(d).indexOf('"type":"hello"') !== -1) setTimeout(() => orig.call(this, d), delay);
+        else orig.call(this, d);
+      };
+    }, helloDelay);
+  }
   const p = await ctx.newPage();
   p.errors = [];
   p.cons = [];
   p.on('pageerror', (e) => p.errors.push(e.message));
   p.on('console', (m) => p.cons.push(m.type() + ': ' + m.text()));
-  await route(p, html(p5Body ? P5_2_URL : P5_1, sketch({ config })), lib);
+  await route(p, html(p5Body ? P5_2_URL : P5_1, sketch({ config, draw })), lib);
   await p.goto(ORIGIN + '/');
   await p.waitForFunction(() => window.ready === true, null, { timeout: 20000 });
   return p;
@@ -759,6 +803,43 @@ async function browserChecks(browser, oldRelease) {
   await leave(OB);
 }
 
+// ---------- a late hello ----------
+
+// One phone keeps changing its me while a quiet phone joins with its hello 400 ms late. Until
+// the hello arrives the worker does not know the phone is quiet, and it used to send it every
+// me change; the client made a guest from a patch, so the joining sketch met a guest with x
+// but no name. lib is the tilting phone's p5-phone, lateLib the joining phone's.
+async function lateJoin(browser, { host, room, lib = LIB, lateLib = LIB }) {
+  const cfg = (me, extra = {}) => Object.assign({ host, room: `${room}-${RUN}`, me }, extra);
+  const A = await openPhone(browser, { config: cfg({ role: 'phone', name: 'A', x: 0 }), lib });
+  await join(A);
+  await A.evaluate(() => { window.tilt = setInterval(() => { me.x = Math.random(); }, 16); });
+  const B = await openPhone(browser, { config: cfg({ role: 'phone', name: 'B' }, { quiet: true }), lib: lateLib, helloDelay: 400, draw: DRAW_NAMES });
+  const joined = await join(B);
+  const named = await waitFor(B, () => guests.some((g) => g.name === 'A'), 3000);
+  await sleep(300);
+  const nameless = await B.evaluate(() => window.nameless || 0);
+  const errors = B.errors.concat(A.errors);
+  await leave(A);
+  await leave(B);
+  return { joined, named, nameless, errors };
+}
+
+async function lateJoinChecks(browser, oldRelease) {
+  const S = 'late hello, a quiet phone';
+  let r = await lateJoin(browser, { host: HOST, room: 'late1' });
+  check(S, 'a late hello: no frame meets a guest with no name', r.joined && r.nameless === 0 && !r.errors.length,
+    `${r.nameless} frames ${r.errors.join(' | ')}`);
+  check(S, 'and the tilting phone shows with its name', r.named);
+  if (!global.__oldRunning) return;
+  r = await lateJoin(browser, { host: OLD_HOST, room: 'late2' });
+  check(S, 'new client, old server: still none (the client ignores what comes before its welcome)',
+    r.joined && r.nameless === 0 && !r.errors.length, `${r.nameless} frames ${r.errors.join(' | ')}`);
+  r = await lateJoin(browser, { host: HOST, room: 'late3', lib: oldRelease.lib, lateLib: oldRelease.lib });
+  check(S, 'old client, new server: none (the server sends nothing before the welcome)',
+    r.joined && r.nameless === 0 && !r.errors.length, `${r.nameless} frames ${r.errors.join(' | ')}`);
+}
+
 // ---------- run ----------
 
 (async () => {
@@ -807,6 +888,7 @@ async function browserChecks(browser, oldRelease) {
       check('compat', `could read ${OLD_REF} from git`, false, oldError);
       await browserChecks(browser, { lib: LIB });
     }
+    await lateJoinChecks(browser, oldRelease || { lib: LIB });
   } catch (err) {
     console.error(err);
     check('harness', 'ran to completion', false, err.message);

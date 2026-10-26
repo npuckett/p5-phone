@@ -58,6 +58,14 @@ function connState(me: Record<string, unknown>, quiet: boolean): ConnState {
   return quiet ? { me, helloDone: true, quiet: true } : { me, helloDone: true };
 }
 
+// True once the connection has been sent its welcome. Until then it gets none of the room's
+// traffic: the welcome carries the room as it is when it is sent. A `me` patch that arrived
+// first made a guest with no name on the joining phone, and a sketch drawing `guest.name`
+// stopped.
+function isJoined(c: Connection): boolean {
+  return ((c.state as ConnState | null)?.helloDone) === true;
+}
+
 export class ShareRoom extends Server {
   static options = { hibernate: true };
 
@@ -144,7 +152,8 @@ export class ShareRoom extends Server {
     // can still be listed as open here. Leave it out explicitly.
     const leftId = connection.id;
     const remaining = [...this.getConnections()].filter((c) => c.id !== leftId);
-    this.broadcastPresence(undefined, leftId, [leftId]);
+    // A connection that never joined was never in anyone's guests.
+    if (isJoined(connection)) this.broadcastPresence(undefined, leftId, [leftId]);
 
     if (remaining.length === 0) {
       if (this.persistTimer) {
@@ -240,7 +249,7 @@ export class ShareRoom extends Server {
     const status = this.keepStatus();
     if (!status) return;
     const msg: ShareMessage = { type: 'kept', v: SHARE_PROTOCOL_VERSION, ...status };
-    this.broadcast(encodeMessage(msg));
+    this.sendToJoined(encodeMessage(msg));
   }
 
   private async persistRoom() {
@@ -278,7 +287,6 @@ export class ShareRoom extends Server {
     // The quiet option: hello.quiet asks not to be sent other phones' `me` changes. The
     // welcome says whether it was used. An older server ignores the field and sends everything.
     const quiet = parseQuiet(msg.quiet);
-    connection.setState(connState(me, quiet));
 
     // A kept room whose time ran out (and whose alarm has not run yet) is gone. This phone
     // starts a new room.
@@ -331,6 +339,9 @@ export class ShareRoom extends Server {
     const keep = this.keepStatus();
     if (keep) welcome.keep = keep;
     if (quiet) welcome.quiet = true;
+    // The connection joins here, with nothing awaited between this and the welcome, so no
+    // relay or broadcast can reach it before the welcome does.
+    connection.setState(connState(me, quiet));
     connection.send(encodeMessage(welcome));
     if (keepRefused) this.sendError(connection, keepRefused);
 
@@ -434,7 +445,7 @@ export class ShareRoom extends Server {
     if (shared.length) connection.send(this.encodeOps(shared, connection.id));
   }
 
-  // Send patches to every connection but the sender. A quiet connection is sent only the
+  // Send patches to every joined connection but the sender. A quiet connection is sent only the
   // `shared` ones: a batch with both kinds is cut down to its shared part for it, and a
   // patch or batch with only `me` changes is not sent to it at all. This is what keeps a
   // room of n phones from sending n times n messages to a page that does not use them.
@@ -448,7 +459,7 @@ export class ShareRoom extends Server {
           ? this.encodeOps(sharedOps, sender.id)
           : null;
     for (const c of this.getConnections()) {
-      if (c.id === sender.id) continue;
+      if (c.id === sender.id || !isJoined(c)) continue;
       const quiet = ((c.state as ConnState | null)?.quiet) === true;
       const out = quiet ? forQuiet : full;
       if (out === null) continue;
@@ -496,7 +507,7 @@ export class ShareRoom extends Server {
       v: SHARE_PROTOCOL_VERSION,
       shared: cloneJson(next)
     };
-    this.broadcast(encodeMessage(reset));
+    this.sendToJoined(encodeMessage(reset));
     await this.persistRoom();
     this.broadcastKept();
   }
@@ -534,11 +545,12 @@ export class ShareRoom extends Server {
       data: msg.data === undefined ? undefined : cloneJson(msg.data),
       clientId: connection.id
     };
-    this.broadcast(encodeMessage(out), [connection.id]);
+    this.sendToJoined(encodeMessage(out), [connection.id]);
   }
 
   private async electHost(connections: Connection[] = [...this.getConnections()]) {
-    connections = [...connections];
+    // Only a joined phone can be host. With none, the next phone to join becomes host.
+    connections = connections.filter(isJoined);
     if (connections.length === 0) {
       this.hostId = null;
       await this.persistRoom();
@@ -578,7 +590,19 @@ export class ShareRoom extends Server {
       joined,
       left
     };
-    this.broadcast(encodeMessage(msg), exclude);
+    this.sendToJoined(encodeMessage(msg), exclude);
+  }
+
+  // PartyServer's broadcast(), for joined connections only (see isJoined).
+  private sendToJoined(message: string, exclude: string[] = []) {
+    for (const c of this.getConnections()) {
+      if (exclude.includes(c.id) || !isJoined(c)) continue;
+      try {
+        c.send(message);
+      } catch (_e) {
+        c.close(1011, 'Unexpected error');
+      }
+    }
   }
 
   private sendError(connection: Connection, message: string) {

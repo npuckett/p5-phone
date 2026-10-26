@@ -4,7 +4,8 @@
  * Starts `wrangler dev` for companion/P5PhoneShare on 127.0.0.1:8788, opens several
  * emulated phones with Playwright's Chromium, and checks what a class would hit:
  * joining from every activation style, late joiners, shared/me/guests sync, events,
- * host handoff, reconnect, room reset, URL join links, and the share examples.
+ * host handoff, reconnect, room reset, a hello that arrives late while another phone
+ * sends me changes, URL join links, and the share examples.
  *
  * Needs: npx playwright install chromium; (cd companion/P5PhoneShare && npm install);
  * network access for the p5.js 2.x CDN build.
@@ -74,7 +75,7 @@ function startWorker() {
 
 // ---------- pages ----------
 
-function sketch({ config, pre = '', enable }) {
+function sketch({ config, pre = '', enable, draw = 'background(40);' }) {
   return `
 window.evlog = [];
 function setup(){
@@ -84,7 +85,7 @@ function setup(){
   ${enable}
   window.ready = true;
 }
-function draw(){ background(40); }
+function draw(){ ${draw} }
 function shareReady(){ evlog.push('ready'); }
 function shareReceive(p, v){ evlog.push('recv:' + p); }
 function shareEvent(n, d, from){ evlog.push('event:' + n + ':' + JSON.stringify(d)); evlog.push('eventFrom:' + n + ':' + from); }
@@ -120,25 +121,27 @@ async function route(p, pageHtml) {
 }
 
 // sendDelay simulates a phone on a slow network: every outgoing frame leaves late (in order).
-async function newContext(browser, { touch = false, sendDelay = 0 } = {}) {
+// helloDelay holds back only the hello, so the phone is connected but not yet in the room.
+async function newContext(browser, { touch = false, sendDelay = 0, helloDelay = 0 } = {}) {
   const ctx = await browser.newContext(touch ? devices['Pixel 7'] : { viewport: { width: 800, height: 600 } });
-  await ctx.addInitScript((delay) => {
+  await ctx.addInitScript(({ delay, helloDelay }) => {
     window.__wsSent = [];
     const orig = WebSocket.prototype.send;
     WebSocket.prototype.send = function (d) {
       window.__wsSent.push(d);
-      if (delay) setTimeout(() => orig.call(this, d), delay);
+      const wait = helloDelay && String(d).indexOf('"type":"hello"') !== -1 ? helloDelay : delay;
+      if (wait) setTimeout(() => orig.call(this, d), wait);
       else orig.call(this, d);
     };
-  }, sendDelay);
+  }, { delay: sendDelay, helloDelay });
   return ctx;
 }
 
-async function openClient(ctx, { p5 = P5_2, config, pre, style = 'tap', query = '' }) {
+async function openClient(ctx, { p5 = P5_2, config, pre, style = 'tap', query = '', draw }) {
   const p = await ctx.newPage();
   p.errors = [];
   p.on('pageerror', (e) => p.errors.push(e.message));
-  await route(p, html(p5, sketch({ config, pre, enable: STYLES[style].call })));
+  await route(p, html(p5, sketch({ config, pre, enable: STYLES[style].call, draw })));
   await p.goto(ORIGIN + '/' + query);
   await p.waitForFunction(() => window.ready === true, null, { timeout: 20000 });
   return p;
@@ -392,6 +395,134 @@ async function concurrentWrites(browser) {
   for (const p of [X, Y, Z]) await p.context().close();
 }
 
+// A sketch that draws every guest's name, as class sketches do. p5.js 2.x stops for good
+// after one error in draw(), so it also counts the frames that met a guest with no name.
+const DRAW_NAMES = `background(40);
+  window.drawn = (window.drawn || 0) + 1;
+  for (const g of guests) {
+    if (typeof g.name !== 'string') window.nameless = (window.nameless || 0) + 1;
+    text(g.name, 10, 20);
+  }`;
+
+// A raw connection to the worker that sends nothing until told to: a phone that has
+// connected but whose hello has not arrived yet.
+const WS = typeof WebSocket !== 'undefined' ? WebSocket : require(path.join(SERVER_DIR, 'node_modules', 'ws'));
+function rawSocket(url) {
+  return new Promise((resolve, reject) => {
+    const ws = new WS(url);
+    ws.msgs = [];
+    ws.onmessage = (e) => { try { ws.msgs.push(JSON.parse(String(e.data))); } catch (err) { /* ignore */ } };
+    ws.onopen = () => resolve(ws);
+    ws.onerror = () => reject(new Error('raw socket: could not open ' + url));
+  });
+}
+async function rawWaitFor(ws, pred, ms = 3000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const hit = ws.msgs.find(pred);
+    if (hit) return hit;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  return null;
+}
+
+// A page that joins (or reloads) while another phone keeps changing its me. The worker used
+// to relay those patches to a connection before its hello, and the client made a guest from
+// a patch, so for a moment there was a guest with x but no name.
+async function lateJoiner(browser) {
+  const S = 'late joiner';
+  const room = `late-${RUN}`;
+  const A = await openClient(await newContext(browser), { config: { host: HOST, room, me: { name: 'A', x: 0 } } });
+  check(S, 'A joins', await tapToJoin(A));
+  await A.evaluate(() => { window.tilt = setInterval(() => { me.x = Math.random(); }, 16); });
+  const aId = await A.evaluate(() => window.shareClientId);
+
+  // The wire: a connection that has not sent hello is sent nothing at all.
+  const url = await A.evaluate(() => _shareWsUrl());
+  const R = await rawSocket(url);
+  await A.evaluate(() => { shareEmit('ping', 1); shared.k = 1; });
+  const C = await openClient(await newContext(browser), { config: { host: HOST, room, me: { name: 'C' } } });
+  await tapToJoin(C);
+  await C.waitForTimeout(300);
+  await C.context().close();
+  await A.waitForTimeout(500);
+  check(S, 'before its hello a connection is sent nothing (me patches, shared, events, joins, leaves)',
+    R.msgs.length === 0, R.msgs.map((m) => m.type).join(','));
+  R.send(JSON.stringify({ type: 'hello', v: 2, me: { name: 'R' } }));
+  await rawWaitFor(R, (m) => m.type === 'welcome');
+  const first = R.msgs[0] || {};
+  check(S, 'its first message is the welcome, with every guest named',
+    first.type === 'welcome' && first.guests.some((g) => g.id === aId && g.data.name === 'A') && first.guests.every((g) => g.data && g.data.name),
+    first.type);
+  check(S, 'after the welcome it gets the me patches',
+    !!(await rawWaitFor(R, (m) => (m.type === 'patch' || m.type === 'batch') && m.clientId === aId)));
+  check(S, 'and A sees it join with its name', await waitFor(A, () => window.guests.some((g) => g.name === 'R')));
+
+  // Host handoff: a connection that has not joined is never made host.
+  const R2 = await rawSocket(url);
+  const rId = first.clientId;
+  await A.evaluate(() => clearInterval(window.tilt));
+  await A.context().close();
+  const host = await rawWaitFor(R, (m) => m.type === 'host');
+  check(S, 'host leaves: the joined phone becomes host, not the one still waiting', !!host && host.clientId === rId && host.isHost === true,
+    host && host.clientId);
+  check(S, 'the waiting connection is not told about the host change', R2.msgs.length === 0, R2.msgs.map((m) => m.type).join(','));
+  R2.send(JSON.stringify({ type: 'hello', v: 2, me: { name: 'R2' } }));
+  const w2 = await rawWaitFor(R2, (m) => m.type === 'welcome');
+  check(S, 'and its welcome says it is not host', w2 && w2.isHost === false);
+  R.close(1000, 'bye');
+  R2.close(1000, 'bye');
+
+  // Phones: a page whose hello leaves 400 ms late joins three times while A tilts.
+  const room2 = `late2-${RUN}`;
+  const T = await openClient(await newContext(browser), { config: { host: HOST, room: room2, me: { name: 'T', x: 0 } } });
+  await tapToJoin(T);
+  await T.evaluate(() => { window.tilt = setInterval(() => { me.x = Math.random(); }, 16); });
+  let nameless = 0;
+  let errors = [];
+  let live = 0;
+  let still = 0;
+  for (let i = 0; i < 3; i++) {
+    const B = await openClient(await newContext(browser, { helloDelay: 400 }), {
+      config: { host: HOST, room: room2, me: { name: 'B' } }, draw: DRAW_NAMES,
+    });
+    await tapToJoin(B);
+    if (await waitFor(B, () => window.guests.some((g) => g.name === 'T' && typeof g.x === 'number' && g.x !== 0), 3000)) live++;
+    const d0 = await B.evaluate(() => window.drawn || 0);
+    await B.waitForTimeout(300);
+    const b = await B.evaluate(() => ({ nameless: window.nameless || 0, drawn: window.drawn || 0 }));
+    if (b.drawn > d0) still++;
+    nameless += b.nameless;
+    errors = errors.concat(B.errors);
+    await B.context().close();
+  }
+  check(S, 'a late hello: no frame ever meets a guest with no name (3 joins)', nameless === 0, `${nameless} frames`);
+  check(S, 'the sketch keeps drawing, with no page errors', still === 3 && !errors.length, `${still}/3 ${errors.join(' | ')}`);
+  check(S, 'and it sees the tilting phone, named and live', live === 3, `${live}/3`);
+
+  // The client on its own, for an older worker that still sends these: a patch from an id
+  // it has not been told about makes no guest, and nothing counts before the welcome.
+  const D = await openClient(await newContext(browser), { config: { host: HOST, room: room2, me: { name: 'D' } }, draw: DRAW_NAMES });
+  const early = await D.evaluate(() => {
+    _shareHandleMessage(JSON.stringify({ type: 'batch', v: 2, ops: [{ scope: 'me', path: 'x', value: 0.3 }], clientId: 'ghost' }));
+    _shareHandleMessage(JSON.stringify({ type: 'presence', v: 2, guests: [{ id: 'ghost', data: { name: 'G' } }], joined: 'ghost' }));
+    _shareHandleMessage(JSON.stringify({ type: 'emit', v: 2, name: 'early', data: 1, clientId: 'ghost' }));
+    return { guests: window.guests.length, events: window.evlog.filter((e) => e.indexOf('early') !== -1 || e.indexOf('joined:') === 0).length };
+  });
+  check(S, 'before the welcome the client ignores patches, presence and events', early.guests === 0 && early.events === 0, JSON.stringify(early));
+  await tapToJoin(D);
+  const ghost = await D.evaluate(() => {
+    _shareHandleMessage(JSON.stringify({ type: 'batch', v: 2, ops: [{ scope: 'me', path: 'x', value: 0.3 }], clientId: 'ghost' }));
+    _shareHandleMessage(JSON.stringify({ type: 'patch', v: 2, scope: 'me', path: 'y', value: 0.4, clientId: 'ghost2' }));
+    return { ids: window.guests.map((g) => g.id), named: window.guests.every((g) => typeof g.name === 'string') };
+  });
+  check(S, 'a me patch for an unknown id makes no guest', !ghost.ids.includes('ghost') && !ghost.ids.includes('ghost2') && ghost.named, ghost.ids.join(','));
+  await D.waitForTimeout(200);
+  check(S, 'no page errors', !D.errors.length && !T.errors.length && !(await D.evaluate(() => window.nameless)), D.errors.concat(T.errors).join(' | '));
+  await D.context().close();
+  await T.context().close();
+}
+
 async function styles(browser) {
   for (const [ver, scripts] of [['2.x', P5_2], ['1.x', P5_1]]) {
     const list = ver === '2.x' ? Object.keys(STYLES) : ['tap', 'button'];
@@ -481,6 +612,7 @@ async function examples(browser) {
     browser = await chromium.launch({ args: ['--disable-features=LocalNetworkAccessChecks'] });
     await coreSync(browser);
     await concurrentWrites(browser);
+    await lateJoiner(browser);
     await styles(browser);
     await joinLink(browser);
     await examples(browser);

@@ -66,6 +66,8 @@ Sent once after the socket opens.
 
 - `keep` — present only when the room is kept (whoever asked): `expire` is the room's keep time and `remaining` is the ms left before the kept copy is deleted if nothing changes. A client that sent `hello.keep` and gets no `keep` here knows its option was not used: the room already existed without keep, or the server is older. `remaining` is a duration, not a clock time, so clocks need not agree.
 
+**Nothing comes before the welcome.** A connection joins the room when the server sends its `welcome`. Until then the server sends it none of the room's traffic: no `patch`, `batch`, `presence`, `emit`, `host`, `kept` or `reset` (an `error` for its own messages can still come). The welcome carries the room as it is when it is sent, so nothing is lost. A connection that leaves before its welcome was never in anyone's `guests`, so its leaving sends no `presence`, and it is never made host. A client ignores everything but `welcome` and `error` until its welcome, and it learns of guests only from `welcome.guests` and `presence.guests`: a `me` patch from an id it has not been told about makes no guest. (Before 1.16.2 the server relayed `me` patches to a connection that had not sent `hello`, and the client made a guest from such a patch, with the patched field but no `name`. On a deployed worker that lasted 10 to 20 ms, and a sketch drawing `text(guest.name)` stopped.)
+
 ### `patch` (bidirectional)
 
 ```json

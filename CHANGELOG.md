@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- **A page that joined while another phone was moving could stop for good.** When a page joined or reloaded while another phone kept changing its `me` (by tilting, say), the worker could send it that phone's `me` patch before its `welcome`. The worker relayed `me` patches to every open connection, including one whose `hello` had not arrived yet. The client then made a guest from the patch: a guest with `x` but no `name`. Until the welcome came, 10 to 20 ms later on the deployed worker, a sketch that draws `text(guest.name)` threw, and p5.js 2.x stops for good after one error in `draw()`. On the class worker, 5 of 10 laptop reloads froze while a phone tilted. `wrangler dev` answers in about 1 ms, so it hid the bug. Both sides are fixed, and each fix is enough on its own:
+  - **The worker sends a connection nothing before its welcome.** No `patch`, `batch`, `presence`, `emit`, `host`, `kept` or `reset`. The welcome carries the room as it is when it is sent, so nothing is lost. A connection that leaves before its welcome sends no `presence`, and it is never made host. **Redeploy the worker (`npx wrangler deploy`)** for this half. It also protects sketches that load 1.16.1 or earlier.
+  - **The client ignores everything but `welcome` and `error` until its welcome**, and a `me` patch from an id that is not in `guests` makes no guest. Guests come only from the welcome and from `presence`, which carry each phone's whole `me`. This half works against a worker that has not been redeployed.
+  - Sketches that draw only from `guestsWith('name')` were safe already, and still are.
+  - `PROTOCOL.md` says so under `welcome`.
+- Added checks to all three Share suites. In each, a joining phone's `hello` is held back 400 ms while another phone changes its `me` every 16 ms, and the joining sketch draws every guest's name. `npm run test:share` (now 90 checks) also checks with raw WebSockets that a connection is sent nothing before its hello (`me` patches, `shared`, events, joins and leaves), that its first message is the welcome, and that a phone still waiting is never made host. It also gives the client a patch, a `presence` and an event before its welcome, and a `me` patch from an unknown id after it. `npm run test:share-keep` (now 118) checks a kept room: no `kept` or `reset` before the welcome. `npm run test:share-quiet` (now 112) checks a quiet phone, which the worker cannot know is quiet before its hello. Those two also run each half of the fix alone, against v1.15.4's worker and client. With both old ones the keep suite shows the freeze ("Cannot read properties of undefined (reading 'toString')" from `text()` under p5.js 2.2.3).
+
 ## [1.16.1] - 2026-10-26
 
 ### Fixed

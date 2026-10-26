@@ -3670,11 +3670,10 @@ function _shareApplyRemotePatch(msg, fromId) {
       if (clientId && clientId === window.shareClientId) {
         _shareApplyPatchInPlace(_shareMeRoot, path, value);
       } else if (clientId) {
-        let guest = _shareGuestsById.get(clientId);
-        if (!guest) {
-          guest = {};
-          _shareGuestsById.set(clientId, guest);
-        }
+        // Guests come from the welcome and presence lists, which carry their whole me.
+        // A patch for an id not in them would make a guest with no name.
+        const guest = _shareGuestsById.get(clientId);
+        if (!guest) return;
         _shareApplyPatchInPlace(guest, path, value);
         _shareRebuildGuestsArray();
       }
@@ -3734,6 +3733,12 @@ function _shareHandleMessage(raw) {
     return;
   }
   if (!msg || typeof msg.type !== 'string') return;
+
+  // Before the welcome, only the welcome and errors count. The welcome carries the whole
+  // room (shared, guests, host, keep), so anything sent before it is already in it. An
+  // older worker could relay another phone's me patch first, and a guest with x but no
+  // name stopped a sketch that draws guest.name.
+  if (!window.shareConnected && msg.type !== 'welcome' && msg.type !== 'error') return;
 
   switch (msg.type) {
     case 'welcome': {
