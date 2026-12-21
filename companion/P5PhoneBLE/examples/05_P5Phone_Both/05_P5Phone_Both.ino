@@ -42,7 +42,9 @@ void setup() {
   ble.receiveByte("brightness");   // index 2: phone → Arduino (write)
 
   ble.setDebug(true);
+#ifdef LED_BUILTIN  // some ESP32 boards have no built-in LED
   ble.setStatusLED(LED_BUILTIN);
+#endif
   ble.begin("p5phone");
 }
 

@@ -19,24 +19,49 @@ on:
 
 jobs:
   compile:
+    name: ${{ matrix.board.fqbn }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        # One entry per supported board/FQBN. Each exercises its backend:
-        #   - renesas_uno:unor4wifi, samd:nano_33_iot, mbed_nano:nano33ble → ArduinoBLE
-        #   - esp32:esp32, esp32:esp32c3                                  → NimBLE
+        # One entry per supported board. Each lists its own core and BLE library,
+        # because the action needs every entry it is given to be installable (no
+        # empty or placeholder source-url). "source-path: ./" is this library.
         board:
+          # ArduinoBLE backend
           - fqbn: arduino:renesas_uno:unor4wifi
-            core: arduino:renesas_uno
+            platforms: |
+              - name: arduino:renesas_uno
+            libraries: |
+              - source-path: ./
+              - name: ArduinoBLE
           - fqbn: arduino:samd:nano_33_iot
-            core: arduino:samd
+            platforms: |
+              - name: arduino:samd
+            libraries: |
+              - source-path: ./
+              - name: ArduinoBLE
           - fqbn: arduino:mbed_nano:nano33ble
-            core: arduino:mbed_nano
+            platforms: |
+              - name: arduino:mbed_nano
+            libraries: |
+              - source-path: ./
+              - name: ArduinoBLE
+          # NimBLE backend
           - fqbn: esp32:esp32:esp32
-            core: esp32:esp32
+            platforms: |
+              - name: esp32:esp32
+                source-url: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+            libraries: |
+              - source-path: ./
+              - name: NimBLE-Arduino
           - fqbn: esp32:esp32:esp32c3
-            core: esp32:esp32
+            platforms: |
+              - name: esp32:esp32
+                source-url: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+            libraries: |
+              - source-path: ./
+              - name: NimBLE-Arduino
 
     steps:
       - uses: actions/checkout@v4
@@ -44,16 +69,7 @@ jobs:
       - uses: arduino/compile-sketches@v1
         with:
           fqbn: ${{ matrix.board.fqbn }}
-          platforms: |
-            - name: ${{ matrix.board.core }}
-              source-url: ${{ matrix.board.core == 'esp32:esp32' && 'https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json' || '' }}
-          # Pull our own deps from Library Manager so the build sees them.
-          libraries: |
-            - name: ArduinoBLE
-              source-url: ${{ contains(matrix.board.fqbn, 'esp32') && 'skip' || 'https://github.com/arduino-libraries/ArduinoBLE' }}
-            - name: NimBLE-Arduino
-              source-url: ${{ contains(matrix.board.fqbn, 'esp32') && 'https://github.com/h2zero/NimBLE-Arduino' || 'skip' }}
+          platforms: ${{ matrix.board.platforms }}
+          libraries: ${{ matrix.board.libraries }}
           sketch-paths: |
             - examples
-          enable-deltas-report: true
-          enable-warnings-report: false

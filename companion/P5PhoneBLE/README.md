@@ -47,6 +47,9 @@ void loop() {
 }
 ```
 
+Some ESP32 boards, such as the generic **ESP32 Dev Module**, don't define `LED_BUILTIN`. There, use the pin
+of your own LED in its place, or leave those lines out.
+
 Paired p5 sketch (the phone side):
 
 ```javascript

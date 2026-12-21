@@ -39,7 +39,9 @@ void setup() {
   // p5 sketch expects, but it must match on both sides.
   ble.sendFloat("temp");
   ble.setDebug(true);
+#ifdef LED_BUILTIN  // some ESP32 boards have no built-in LED
   ble.setStatusLED(LED_BUILTIN);
+#endif
   ble.begin("p5phone");
 }
 

@@ -34,7 +34,9 @@ void setup() {
   // Register the value we want to receive BEFORE calling begin().
   ble.receiveByte("brightness");  // phone → Arduino (a uint8, range 0–255)
   ble.setDebug(true);
+#ifdef LED_BUILTIN  // some ESP32 boards have no built-in LED
   ble.setStatusLED(LED_BUILTIN);
+#endif
   ble.begin("p5phone");
 }
 

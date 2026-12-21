@@ -34,7 +34,9 @@ void setup() {
   // Declare the value we RECEIVE. Type uint8 means "one byte, 0–255".
   ble.receiveByte("brightness");
   ble.setDebug(true);
+#ifdef LED_BUILTIN  // some ESP32 boards have no built-in LED
   ble.setStatusLED(LED_BUILTIN);
+#endif
   ble.begin("p5phone");
 }
 

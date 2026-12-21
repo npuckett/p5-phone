@@ -86,7 +86,8 @@ bool P5PhoneBLE::_backendBegin(const char* deviceName) {
         v.uuid, _propsFor(v.dir), v.maxLen);
     v.ch = ch;
     if (v.dir == P5_RECEIVE || v.dir == P5_BOTH) {
-      ch->setCallbacks(new P5CharCallbacks(i), /*deleteCallbacks=*/false);
+      // Characteristic callbacks take no delete flag; NimBLE never frees them.
+      ch->setCallbacks(new P5CharCallbacks(i));
     }
   }
   service->start();

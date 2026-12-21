@@ -38,7 +38,9 @@ void setup() {
   // Register the value we want to send BEFORE calling begin().
   ble.sendBool("button");          // Arduino → phone
   ble.setDebug(true);              // print connect/disconnect to Serial
+#ifdef LED_BUILTIN  // some ESP32 boards have no built-in LED
   ble.setStatusLED(LED_BUILTIN);   // solid = connected, blink = advertising
+#endif
   ble.begin("p5phone");            // the name the phone will see
 }
 
