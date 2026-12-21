@@ -10,7 +10,12 @@ window.P5PHONE_EXAMPLE_SUBGROUP_INTROS = {
     + '<a href="https://ertdfgcvb.xyz" target="_blank" rel="noreferrer">Andreas Gysin</a>, MIT licence. '
     + 'The pig, footballer, marble and cloud photos come from Sequencer\'s own examples. They are not p5-phone\'s own. '
     + '<a href="../Phone%20and%20Image%20Sequences/LICENSE-Sequencer.txt" target="_blank" rel="noreferrer">Sequencer licence</a>. '
-    + '<a href="https://github.com/npuckett/p5-phone/tree/main/examples/Phone%20and%20Image%20Sequences" target="_blank" rel="noreferrer">Read more and make your own</a>.</p>'
+    + '<a href="https://github.com/npuckett/p5-phone/tree/main/examples/Phone%20and%20Image%20Sequences" target="_blank" rel="noreferrer">Read more and make your own</a>.</p>',
+  'Distance by Radio': '<p>How far apart people are, measured between small boards they carry: one ESP32-C3 SuperMini each, up to five in a group. '
+    + 'The boards talk over ESP-NOW. Signal strength guesses distance from how loud a message is; time of flight times Wi-Fi messages there and back (FTM), '
+    + 'which is steadier but still off by half a metre or more, so calibrate it. Each phone reads its own board over Bluetooth, or a laptop reads every board and shares the distances.</p>'
+    + '<p>Each card links its Arduino sketch as a zip (esp32 core 3.3 or later, board Nologo ESP32C3 Super Mini, no libraries). Start with Board Check. '
+    + '<a href="https://github.com/npuckett/p5-phone/tree/main/examples/Distance%20by%20Radio" target="_blank" rel="noreferrer">Read more</a>.</p>'
 };
 
 window.P5PHONE_EXAMPLES = [
@@ -265,6 +270,76 @@ window.P5PHONE_EXAMPLES = [
     platforms: ['Android Chrome', 'Desktop Chrome', 'Bluefy iOS'],
     capabilities: ['ble', 'input', 'output'],
     companion: { label: 'Arduino example', href: 'companion/P5PhoneBLE/examples/05_P5Phone_Both', external: true }
+  },
+  {
+    id: 'distance-board-check',
+    title: 'Distance Board Check',
+    category: 'Input',
+    subcategory: 'Distance by Radio',
+    level: 'Starter',
+    p5: '2.0',
+    description: 'Laptop page over Web Serial: checks an ESP32-C3 can time Wi-Fi (chip revision 3 or later) and shows which of channels 1, 6 and 11 is quietest.',
+    path: 'Distance%20by%20Radio/0-board-check/',
+    sourcePath: 'examples/Distance%20by%20Radio/0-board-check',
+    platforms: ['Desktop Chrome'],
+    capabilities: ['esp32', 'serial'],
+    companion: { label: 'Arduino sketch (ESP32Check.zip)', href: 'Distance%20by%20Radio/0-board-check/ESP32Check.zip' }
+  },
+  {
+    id: 'distance-signal-strength',
+    title: 'Distance by Signal Strength',
+    category: 'Input',
+    subcategory: 'Distance by Radio',
+    level: 'Intermediate',
+    p5: '2.0',
+    description: 'Each board hears the others over ESP-NOW and tells its phone how loud each one is. The others are drawn around you, nearer when louder.',
+    path: 'Distance%20by%20Radio/1-signal-strength/',
+    sourcePath: 'examples/Distance%20by%20Radio/1-signal-strength',
+    platforms: ['Android Chrome', 'Desktop Chrome', 'Bluefy iOS'],
+    capabilities: ['ble', 'esp32', 'distance'],
+    companion: { label: 'Arduino sketch (SignalStrength.zip)', href: 'Distance%20by%20Radio/1-signal-strength/SignalStrength.zip' }
+  },
+  {
+    id: 'distance-time-of-flight',
+    title: 'Distance by Time of Flight',
+    category: 'Input',
+    subcategory: 'Distance by Radio',
+    level: 'Advanced',
+    p5: '2.0',
+    description: 'The boards time Wi-Fi messages there and back (FTM) to measure how far apart they are in metres. The phone shows the others around you, a ring every metre.',
+    path: 'Distance%20by%20Radio/2-time-of-flight/',
+    sourcePath: 'examples/Distance%20by%20Radio/2-time-of-flight',
+    platforms: ['Android Chrome', 'Desktop Chrome', 'Bluefy iOS'],
+    capabilities: ['ble', 'esp32', 'distance'],
+    companion: { label: 'Arduino sketch (TimeOfFlight.zip)', href: 'Distance%20by%20Radio/2-time-of-flight/TimeOfFlight.zip' }
+  },
+  {
+    id: 'distance-laptop',
+    title: 'Distance to the Laptop',
+    category: 'Input',
+    subcategory: 'Distance by Radio',
+    level: 'Advanced',
+    p5: '2.0',
+    description: 'A gateway board on USB reads every board. The laptop shows every distance, calibrates each pair, saves a CSV, and shares the table with the phones. Needs your own Share worker.',
+    path: 'Distance%20by%20Radio/3-to-the-laptop/laptop/',
+    sourcePath: 'examples/Distance%20by%20Radio/3-to-the-laptop/laptop',
+    platforms: ['Desktop Chrome'],
+    capabilities: ['esp32', 'serial', 'share', 'distance'],
+    companion: { label: 'Arduino sketch (Gateway.zip)', href: 'Distance%20by%20Radio/3-to-the-laptop/Gateway.zip' }
+  },
+  {
+    id: 'distance-laptop-phone',
+    title: 'Distance from the Laptop (phone)',
+    category: 'Input',
+    subcategory: 'Distance by Radio',
+    level: 'Advanced',
+    p5: '2.0',
+    description: 'The phone side of Distance to the Laptop: join from the laptop\'s QR code and see your board\'s partners. No Bluetooth, so it works in Safari on an iPhone.',
+    path: 'Distance%20by%20Radio/3-to-the-laptop/phone/',
+    sourcePath: 'examples/Distance%20by%20Radio/3-to-the-laptop/phone',
+    platforms: ['iOS Safari', 'Android Chrome', 'Desktop'],
+    capabilities: ['share', 'distance'],
+    companion: { label: 'PartyServer deploy', href: 'companion/P5PhoneShare', external: true }
   },
   {
     id: 'share-shared',

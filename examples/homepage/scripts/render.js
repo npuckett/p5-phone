@@ -339,7 +339,7 @@
   function orderedSubcategories(category, groupedCategory) {
     const preferredOrder = {
       Start: ['Starter'],
-      Input: ['Touch', 'Movement', 'Microphone', 'Speech', 'BLE', 'NFC', 'GPS', 'Camera'],
+      Input: ['Touch', 'Movement', 'Microphone', 'Speech', 'BLE', 'Distance by Radio', 'NFC', 'GPS', 'Camera'],
       Output: ['Sound', 'Vibration', 'Torch', 'Wake Lock', 'BLE'],
       Reference: ['UI Styles', 'Phone and GIF', 'Image Sequences', 'UX Compare']
     };
