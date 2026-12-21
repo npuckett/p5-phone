@@ -62,6 +62,21 @@
       "gif-fly",
       "gif-roll"
     ],
+    "sequences": [
+      "sequence-load-and-play",
+      "sequence-drag-to-turn",
+      "sequence-tilt-to-turn",
+      "sequence-turn-on-the-table",
+      "sequence-shake-to-spin",
+      "sequence-tilt-to-run-time"
+    ],
+    "distance": [
+      "distance-board-check",
+      "distance-signal-strength",
+      "distance-time-of-flight",
+      "distance-laptop",
+      "distance-laptop-phone"
+    ],
     "all": []
   },
   "verify": {

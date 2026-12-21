@@ -37,6 +37,12 @@
 // or add ?shareHost=https://....workers.dev to the page address.
 const SHARE_HOST = 'https://YOUR_SUBDOMAIN.workers.dev';
 const ROOM = 'distance';   // your room. the phones use the same one
+// The page the QR code opens on the phones. On a site, it is the phone/ folder beside this one.
+// The Web Editor has no folder beside it, so there the QR opens p5-phone's copy of the phone page.
+// To use your own copy, paste its link here (in the Web Editor: File > Share > Fullscreen).
+const PHONE_PAGE = location.hostname.endsWith('p5js.org') || location.protocol === 'blob:'
+  ? 'https://npuckett.github.io/p5-phone/examples/Distance%20by%20Radio/3-to-the-laptop/phone/'
+  : new URL('../phone/', location.href).href;
 
 // the feel of the piece
 const LOST_AFTER_MS = 3000;   // a board not heard for this long is gone
@@ -84,10 +90,9 @@ function setup() {
   placeButtons();
 
   // the code takes a phone to the phone page, with the server and the room in its address
-  if (location.protocol === 'https:') {
-    const phonePage = new URL('../phone/', location.href);
+  if (location.protocol === 'https:' || location.protocol === 'blob:') {
     showDesktopQr({
-      url: getShareJoinUrl(phonePage.href),
+      url: getShareJoinUrl(PHONE_PAGE),
       share: false,
       size: qrSize,
       position: 'bottom-right',

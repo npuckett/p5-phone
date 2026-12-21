@@ -6,6 +6,8 @@ Several examples link to the p5 Web Editor so users can edit starter sketches an
 
 ## Migration log
 
+**2026-12-21 (Image Sequences and Distance by Radio):** Created 11 new projects under `npuckett` with `npx p5-webeditor-sync sync --batch sequences` and `--batch distance` (new batches in `p5-webeditor.config.json`): 11 created, no failures. `export-projects.mjs` leaves out the sequences' `frames/` (they load their photos from GitHub Pages by full URL, like the Phone and GIF sketches) and the distance examples' `arduino/` folders and zips (the pages link the zips on Pages). Verify skipped sequence-load-and-play, sequence-drag-to-turn and distance-board-check, which do not load p5-phone. Opened every Present page in Chromium: the six sequences load their frames from `npuckett.github.io` and the four motion ones show the motion tap; the distance pages draw with no errors of their own. The preview frame's `allow` includes `bluetooth` and `serial`, so the BLE and Web Serial pages can run there. Inside the editor's `blob:` frame, Distance to the Laptop's QR opens p5-phone's phone page on Pages (`PHONE_PAGE`) with the room and `SHARE_HOST`, and the phone page's Go button joins without reloading. `?shareHost=` on an editor link does not reach the sketch, so Web Editor copies of the two Share pages need `SHARE_HOST` set in the code. The Share pages log a `screen-wake-lock` permissions-policy error in the editor (the frame blocks Wake Lock); the page still runs. Not tested with boards.
+
 **2026-10-26 (p5-phone 1.16.1):** Exported with `npm run export:webeditor` (in d7018eb), then synced with `npx p5-webeditor-sync sync --batch all`: 37 projects updated, the three THREE.js projects skipped as unchanged, no failures, sketch IDs unchanged. `npm run verify:webeditor` verified all 37 against `p5-phone@1.16.1`. The CC2026 sketches on the creationcomputation account were not synced in this batch.
 
 **2026-10-22 (p5-phone 1.16.0):** Exported with `npm run export:webeditor` (in b205aba), then synced with `npx p5-webeditor-sync sync --batch all`: 37 projects updated, the three THREE.js projects skipped as unchanged, no failures, sketch IDs unchanged. `npm run verify:webeditor` verified all 37 against `p5-phone@1.16.0`. The device-shaken Present page loads and shows its motion tap, with no console errors. The CC2026 sketches on the creationcomputation account were not synced in this batch.
@@ -94,6 +96,31 @@ Created under `npuckett` with p5-phone@1.12.1. Pair with a P5PhoneBLE Arduino sk
 | ble-input | BLE Input | https://editor.p5js.org/npuckett/sketches/R_B8pEHK5 | https://editor.p5js.org/npuckett/full/R_B8pEHK5 |
 | ble-send | BLE Send Only | https://editor.p5js.org/npuckett/sketches/IefGlj-5t | https://editor.p5js.org/npuckett/full/IefGlj-5t |
 | ble-both | BLE Send and Receive | https://editor.p5js.org/npuckett/sketches/J3-X0BAKb | https://editor.p5js.org/npuckett/full/J3-X0BAKb |
+
+## Image Sequences (2026-12-21)
+
+Created under `npuckett` with p5-phone@1.16.1. The frames load from GitHub Pages; Sequencer and the photos are by Andreas Gysin (MIT).
+
+| Catalog id | Title | Web Editor | Full preview |
+| --- | --- | --- | --- |
+| sequence-load-and-play | Image Sequence Load and Play | https://editor.p5js.org/npuckett/sketches/08YHmXYEb | https://editor.p5js.org/npuckett/full/08YHmXYEb |
+| sequence-drag-to-turn | Image Sequence Drag to Turn | https://editor.p5js.org/npuckett/sketches/XMjy8YW6A | https://editor.p5js.org/npuckett/full/XMjy8YW6A |
+| sequence-tilt-to-turn | Image Sequence Tilt to Turn | https://editor.p5js.org/npuckett/sketches/rqZc6bOnF | https://editor.p5js.org/npuckett/full/rqZc6bOnF |
+| sequence-turn-on-the-table | Image Sequence Turn on the Table | https://editor.p5js.org/npuckett/sketches/bLtNF_mtR | https://editor.p5js.org/npuckett/full/bLtNF_mtR |
+| sequence-shake-to-spin | Image Sequence Shake to Spin | https://editor.p5js.org/npuckett/sketches/SFFLVIY3p | https://editor.p5js.org/npuckett/full/SFFLVIY3p |
+| sequence-tilt-to-run-time | Image Sequence Tilt to Run Time | https://editor.p5js.org/npuckett/sketches/zlsfD8f2M | https://editor.p5js.org/npuckett/full/zlsfD8f2M |
+
+## Distance by Radio (2026-12-21)
+
+Created under `npuckett` with p5-phone@1.16.1. Each page links its Arduino zip on GitHub Pages. The two Share pages need `SHARE_HOST` set in the code.
+
+| Catalog id | Title | Web Editor | Full preview |
+| --- | --- | --- | --- |
+| distance-board-check | Distance Board Check | https://editor.p5js.org/npuckett/sketches/RV3JW7Mll | https://editor.p5js.org/npuckett/full/RV3JW7Mll |
+| distance-signal-strength | Distance by Signal Strength | https://editor.p5js.org/npuckett/sketches/jVO5aaFKy | https://editor.p5js.org/npuckett/full/jVO5aaFKy |
+| distance-time-of-flight | Distance by Time of Flight | https://editor.p5js.org/npuckett/sketches/s3QuXix9d | https://editor.p5js.org/npuckett/full/s3QuXix9d |
+| distance-laptop | Distance to the Laptop | https://editor.p5js.org/npuckett/sketches/CjmIzJxX0x | https://editor.p5js.org/npuckett/full/CjmIzJxX0x |
+| distance-laptop-phone | Distance from the Laptop (phone) | https://editor.p5js.org/npuckett/sketches/woeK6jhLB | https://editor.p5js.org/npuckett/full/woeK6jhLB |
 
 ## Not migrated
 

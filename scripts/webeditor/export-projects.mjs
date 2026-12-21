@@ -13,6 +13,12 @@ const SKIP_FILES = new Set(["meta.json"]);
 const GIF_SLUGS = new Set(["gif-fetch", "gif-collision", "gif-fly", "gif-roll"]);
 // These sketches make their sound with p5.Oscillator and never load tracks/*.mp3.
 const UNUSED_TRACKS_SLUGS = new Set(["sound-basic", "volume-touches"]);
+// The image sequences load their photos from GitHub Pages by full URL (a FRAMES constant),
+// so their frames/ folders stay out too.
+const SEQUENCE_SLUG = /^sequence-/;
+// The Distance by Radio pages link their Arduino zips on GitHub Pages. The .ino folders and the
+// zips stay out (a zip is binary, and the editor has no use for Arduino code).
+const DISTANCE_SLUG = /^distance-/;
 
 function rewriteIndexHtml(html, { needsMl5Loading }) {
   let next = html;
@@ -48,11 +54,14 @@ function exportProject({ id, title, sourcePath, editorSketchId }) {
     if (entry.isDirectory()) {
       if (GIF_SLUGS.has(id) && entry.name === "gifs") continue;
       if (UNUSED_TRACKS_SLUGS.has(id) && entry.name === "tracks") continue;
+      if (SEQUENCE_SLUG.test(id) && entry.name === "frames") continue;
+      if (DISTANCE_SLUG.test(id) && entry.name === "arduino") continue;
       fs.cpSync(srcPath, destPath, { recursive: true });
       continue;
     }
 
     if (entry.isFile()) {
+      if (DISTANCE_SLUG.test(id) && entry.name.endsWith(".zip")) continue;
       if (entry.name === "index.html") {
         indexSource = fs.readFileSync(srcPath, "utf8");
         needsMl5Loading = indexSource.includes("../ml5-loading.js") || indexSource.includes("ml5-loading.js");

@@ -281,6 +281,7 @@ window.P5PHONE_EXAMPLES = [
     description: 'Laptop page over Web Serial: checks an ESP32-C3 can time Wi-Fi (chip revision 3 or later) and shows which of channels 1, 6 and 11 is quietest.',
     path: 'Distance%20by%20Radio/0-board-check/',
     sourcePath: 'examples/Distance%20by%20Radio/0-board-check',
+    webEditor: 'https://editor.p5js.org/npuckett/sketches/RV3JW7Mll',
     platforms: ['Desktop Chrome'],
     capabilities: ['esp32', 'serial'],
     companion: { label: 'Arduino sketch (ESP32Check.zip)', href: 'Distance%20by%20Radio/0-board-check/ESP32Check.zip' }
@@ -295,6 +296,7 @@ window.P5PHONE_EXAMPLES = [
     description: 'Each board hears the others over ESP-NOW and tells its phone how loud each one is. The others are drawn around you, nearer when louder.',
     path: 'Distance%20by%20Radio/1-signal-strength/',
     sourcePath: 'examples/Distance%20by%20Radio/1-signal-strength',
+    webEditor: 'https://editor.p5js.org/npuckett/sketches/jVO5aaFKy',
     platforms: ['Android Chrome', 'Desktop Chrome', 'Bluefy iOS'],
     capabilities: ['ble', 'esp32', 'distance'],
     companion: { label: 'Arduino sketch (SignalStrength.zip)', href: 'Distance%20by%20Radio/1-signal-strength/SignalStrength.zip' }
@@ -309,6 +311,7 @@ window.P5PHONE_EXAMPLES = [
     description: 'The boards time Wi-Fi messages there and back (FTM) to measure how far apart they are in metres. The phone shows the others around you, a ring every metre.',
     path: 'Distance%20by%20Radio/2-time-of-flight/',
     sourcePath: 'examples/Distance%20by%20Radio/2-time-of-flight',
+    webEditor: 'https://editor.p5js.org/npuckett/sketches/s3QuXix9d',
     platforms: ['Android Chrome', 'Desktop Chrome', 'Bluefy iOS'],
     capabilities: ['ble', 'esp32', 'distance'],
     companion: { label: 'Arduino sketch (TimeOfFlight.zip)', href: 'Distance%20by%20Radio/2-time-of-flight/TimeOfFlight.zip' }
@@ -323,6 +326,7 @@ window.P5PHONE_EXAMPLES = [
     description: 'A gateway board on USB reads every board. The laptop shows every distance, calibrates each pair, saves a CSV, and shares the table with the phones. Needs your own Share worker.',
     path: 'Distance%20by%20Radio/3-to-the-laptop/laptop/',
     sourcePath: 'examples/Distance%20by%20Radio/3-to-the-laptop/laptop',
+    webEditor: 'https://editor.p5js.org/npuckett/sketches/CjmIzJxX0x',
     platforms: ['Desktop Chrome'],
     capabilities: ['esp32', 'serial', 'share', 'distance'],
     companion: { label: 'Arduino sketch (Gateway.zip)', href: 'Distance%20by%20Radio/3-to-the-laptop/Gateway.zip' }
@@ -337,6 +341,7 @@ window.P5PHONE_EXAMPLES = [
     description: 'The phone side of Distance to the Laptop: join from the laptop\'s QR code and see your board\'s partners. No Bluetooth, so it works in Safari on an iPhone.',
     path: 'Distance%20by%20Radio/3-to-the-laptop/phone/',
     sourcePath: 'examples/Distance%20by%20Radio/3-to-the-laptop/phone',
+    webEditor: 'https://editor.p5js.org/npuckett/sketches/woeK6jhLB',
     platforms: ['iOS Safari', 'Android Chrome', 'Desktop'],
     capabilities: ['share', 'distance'],
     companion: { label: 'PartyServer deploy', href: 'companion/P5PhoneShare', external: true }
@@ -755,6 +760,7 @@ window.P5PHONE_EXAMPLES = [
     description: 'Loads 116 photos of the sky with a progress bar, then plays them. No p5.js.',
     path: 'Phone%20and%20Image%20Sequences/01_load_and_play/',
     sourcePath: 'examples/Phone%20and%20Image%20Sequences/01_load_and_play',
+    webEditor: 'https://editor.p5js.org/npuckett/sketches/08YHmXYEb',
     platforms: ['iOS + Android', 'Desktop'],
     credit: { label: 'Sequencer and photos by Andreas Gysin, MIT licence', href: 'https://github.com/ertdfgcvb/Sequencer' },
     capabilities: ['image sequence', 'loading']
@@ -769,6 +775,7 @@ window.P5PHONE_EXAMPLES = [
     description: 'Drag sideways and the pig turns. Sequencer does it alone, with no p5.js.',
     path: 'Phone%20and%20Image%20Sequences/02_drag_to_turn/',
     sourcePath: 'examples/Phone%20and%20Image%20Sequences/02_drag_to_turn',
+    webEditor: 'https://editor.p5js.org/npuckett/sketches/XMjy8YW6A',
     platforms: ['iOS + Android', 'Desktop'],
     credit: { label: 'Sequencer and photos by Andreas Gysin, MIT licence', href: 'https://github.com/ertdfgcvb/Sequencer' },
     capabilities: ['image sequence', 'touch']
@@ -783,6 +790,7 @@ window.P5PHONE_EXAMPLES = [
     description: 'Tilt the phone side to side and rotationY picks the photo of the pig.',
     path: 'Phone%20and%20Image%20Sequences/03_tilt_to_turn/',
     sourcePath: 'examples/Phone%20and%20Image%20Sequences/03_tilt_to_turn',
+    webEditor: 'https://editor.p5js.org/npuckett/sketches/rqZc6bOnF',
     credit: { label: 'Sequencer and photos by Andreas Gysin, MIT licence', href: 'https://github.com/ertdfgcvb/Sequencer' },
     capabilities: ['image sequence', 'motion', 'orientation']
   },
@@ -796,6 +804,7 @@ window.P5PHONE_EXAMPLES = [
     description: 'Lay the phone flat and turn it like a dial. rotationZ turns the footballer.',
     path: 'Phone%20and%20Image%20Sequences/04_turn_on_the_table/',
     sourcePath: 'examples/Phone%20and%20Image%20Sequences/04_turn_on_the_table',
+    webEditor: 'https://editor.p5js.org/npuckett/sketches/bLtNF_mtR',
     credit: { label: 'Sequencer and photos by Andreas Gysin, MIT licence', href: 'https://github.com/ertdfgcvb/Sequencer' },
     capabilities: ['image sequence', 'motion', 'orientation']
   },
@@ -809,6 +818,7 @@ window.P5PHONE_EXAMPLES = [
     description: 'Shake the phone to spin the marble. It slows to a stop by itself.',
     path: 'Phone%20and%20Image%20Sequences/05_shake_to_spin/',
     sourcePath: 'examples/Phone%20and%20Image%20Sequences/05_shake_to_spin',
+    webEditor: 'https://editor.p5js.org/npuckett/sketches/SFFLVIY3p',
     credit: { label: 'Sequencer and photos by Andreas Gysin, MIT licence', href: 'https://github.com/ertdfgcvb/Sequencer' },
     capabilities: ['image sequence', 'motion', 'deviceShaken']
   },
@@ -822,6 +832,7 @@ window.P5PHONE_EXAMPLES = [
     description: 'Tip the phone to run the clouds forward or back. The tilt sets the speed.',
     path: 'Phone%20and%20Image%20Sequences/06_tilt_to_run_time/',
     sourcePath: 'examples/Phone%20and%20Image%20Sequences/06_tilt_to_run_time',
+    webEditor: 'https://editor.p5js.org/npuckett/sketches/zlsfD8f2M',
     credit: { label: 'Sequencer and photos by Andreas Gysin, MIT licence', href: 'https://github.com/ertdfgcvb/Sequencer' },
     capabilities: ['image sequence', 'motion', 'orientation']
   },

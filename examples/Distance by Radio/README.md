@@ -57,6 +57,10 @@ Share needs your own server: deploy [`companion/P5PhoneShare`](../../companion/P
 `wrangler deploy` and put its address in `SHARE_HOST` in both sketches, or open the laptop page with
 `?shareHost=https://....workers.dev`. The QR code carries the server and the room to the phones.
 
+In the p5 Web Editor, set `SHARE_HOST` in the code: an editor link's `?shareHost=` does not reach the
+sketch. There the laptop's QR code opens p5-phone's copy of the phone page; to use your own copy, put
+its link in `PHONE_PAGE`.
+
 ## Changing the Arduino code
 
 Rebuild the zips after changing an `.ino`:

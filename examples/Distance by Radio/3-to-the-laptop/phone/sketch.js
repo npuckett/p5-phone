@@ -23,7 +23,7 @@ const SHARE_HOST = 'https://YOUR_SUBDOMAIN.workers.dev';
 const ROOM = 'distance';   // your room. the laptop uses the same one
 
 // 1. YOUR BOARD NUMBER: from the address, such as ...?board=910. Without one, the page asks
-const BOARD_NUMBER = new URLSearchParams(location.search).get('board') || '';
+let BOARD_NUMBER = new URLSearchParams(location.search).get('board') || '';
 
 // 2. THE FEEL
 const CLOSE_M = 1;          // nearer than this, in metres, counts as close
@@ -38,7 +38,7 @@ function setup() {
   createCanvas(windowWidth, windowHeight);
   textFont('system-ui');
 
-  // no board number yet: ask for one, then load the page again with it in the address
+  // no board number yet: ask for one, then join
   if (!BOARD_NUMBER) {
     numberBox = createInput('', 'number');
     numberBox.attribute('placeholder', '910');
@@ -50,7 +50,10 @@ function setup() {
     placeTheBox();
     return;
   }
+  joinTheRoom();
+}
 
+function joinTheRoom() {
   // this page only reads the table, so it is quiet: it doesn't get the other phones' values
   shareSetup({
     host: SHARE_HOST,
@@ -66,9 +69,18 @@ function setup() {
 function useThisNumber() {
   const n = String(numberBox.value()).trim();
   if (!/^\d{1,3}$/.test(n)) return;
-  const q = new URLSearchParams(location.search);
-  q.set('board', n.padStart(3, '0'));
-  location.search = q.toString();   // the server and the room stay in the address
+  BOARD_NUMBER = n.padStart(3, '0');
+  numberBox.remove();
+  goButton.remove();
+  numberBox = null;
+  // keep the number in the address, so a reload remembers it. The Web Editor's preview
+  // has no address to change, so there it is only remembered until the page closes
+  try {
+    const q = new URLSearchParams(location.search);
+    q.set('board', BOARD_NUMBER);
+    history.replaceState(null, '', '?' + q.toString());
+  } catch (e) {}
+  joinTheRoom();
 }
 
 function placeTheBox() {
