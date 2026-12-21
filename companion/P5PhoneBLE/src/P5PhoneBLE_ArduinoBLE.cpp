@@ -63,8 +63,40 @@ static void _onCharWritten(BLEDevice /*device*/, BLECharacteristic characteristi
   }
 }
 
+#if defined(ARDUINO_UNOR4_WIFI)
+#include <WiFiS3.h>
+extern ModemClass modem;
+
+// UNO R4 WiFi: the BLE radio lives on the ESP32-S3 bridge chip, which does NOT
+// reset when the sketch does (upload, reset button). If the previous sketch was
+// scanning or connected when it reset, the bridge's 258-byte HCI receive buffer
+// fills and its Bluetooth task blocks forever (bridge firmware 0.6.0), so every
+// BLE.begin() after that times out until the board is unplugged. Restarting the
+// bridge chip (AT+RESET -> ESP.restart()) clears it; BLE.begin() works ~1 s later.
+// USB serial drops and reconnects during the restart.
+static bool _beginWithRadioRestart(bool debug) {
+  if (BLE.begin()) return true;
+  if (debug) Serial.println("P5PhoneBLE: BLE.begin() failed - restarting the R4 WiFi radio chip");
+  Serial.flush();
+  std::string res = "";
+  modem.write(std::string(PROMPT(_RESET)), res, CMD(_RESET));
+  for (int attempt = 0; attempt < 10; attempt++) {
+    delay(1000);
+    if (BLE.begin()) {
+      if (debug) Serial.println("P5PhoneBLE: radio restarted, BLE is up");
+      return true;
+    }
+  }
+  return false;
+}
+#endif
+
 bool P5PhoneBLE::_backendBegin(const char* deviceName) {
+#if defined(ARDUINO_UNOR4_WIFI)
+  if (!_beginWithRadioRestart(_debug)) return false;
+#else
   if (!BLE.begin()) return false;
+#endif
   _p5Instance = this;
 
   BLE.setLocalName(deviceName);
@@ -76,7 +108,7 @@ bool P5PhoneBLE::_backendBegin(const char* deviceName) {
   for (int i = 0; i < _count; i++) {
     Value& v = _values[i];
     v.ch = new BLECharacteristic(v.uuid, _propsFor(v.dir), v.maxLen);
-    service.addCharacteristic(v.ch);
+    service.addCharacteristic(*v.ch);
     if (v.dir == P5_RECEIVE || v.dir == P5_BOTH) {
       v.ch->setEventHandler(BLEWritten, _onCharWritten);
     }
