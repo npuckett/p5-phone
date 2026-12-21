@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>01 Load and Play</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: #000000;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    }
+    canvas {
+      display: block;
+    }
+    /* the words sit on top of the photos */
+    #label {
+      position: fixed;
+      left: 0;
+      top: 0;
+      right: 0;
+      padding: 14px 20px;
+      color: #ffffff;
+      background: rgba(0, 0, 0, 0.6);
+      font-size: 16px;
+    }
+    /* a white bar along the bottom that grows as the photos arrive */
+    #progress {
+      position: fixed;
+      left: 0;
+      bottom: 0;
+      width: 0;
+      height: 6px;
+      background: #ffffff;
+      transition: opacity 0.5s;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="sequence"></canvas>
+  <div id="label">loading</div>
+  <div id="progress"></div>
+
+  <!-- type="module" because sketch.js imports Sequencer -->
+  <script type="module" src="sketch.js"></script>
+</body>
+</html>

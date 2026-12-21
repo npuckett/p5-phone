@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>06 Tilt to Run Time</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: #000000;
+    }
+    /* Two canvases, one on top of the other.
+       #sequence is Sequencer's. It shows the photos.
+       p5's canvas sits on top. It is see-through, and holds the words and the tap. */
+    canvas {
+      position: fixed;
+      left: 0;
+      top: 0;
+      display: block;
+      touch-action: none;
+    }
+  </style>
+
+  <!-- p5.js 2.x -->
+  <script src="https://cdn.jsdelivr.net/npm/p5@2.2.3/lib/p5.js"></script>
+
+  <!-- p5-phone: the permission tap and gesture lock -->
+  <script src="https://cdn.jsdelivr.net/npm/p5-phone@1.16.1/dist/p5-phone.min.js"></script>
+
+  <!-- Sequencer by Andreas Gysin (MIT licence): loads and draws the photos.
+       It comes as a module, and a module keeps its names to itself,
+       so this line hands it to sketch.js as window.Sequencer.
+       The address ends in a commit, so the library can't change under this sketch. -->
+  <script type="module">
+    import Sequencer from 'https://cdn.jsdelivr.net/gh/ertdfgcvb/Sequencer@0fdc15314a46e4629fe55ba8139261ad5e4c85e7/dist/sequencer.min.js';
+    window.Sequencer = Sequencer;
+  </script>
+</head>
+<body>
+  <canvas id="sequence"></canvas>
+  <script src="sketch.js"></script>
+</body>
+</html>

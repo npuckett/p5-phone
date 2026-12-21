@@ -1,6 +1,18 @@
 window.P5PHONE_EXAMPLES_BASE_URL = 'https://npuckett.github.io/p5-phone/examples/';
 window.P5PHONE_GITHUB_BASE_URL = 'https://github.com/npuckett/p5-phone/tree/main/';
 
+// Short intros shown under a subgroup heading on the homepage. Trusted HTML from this file.
+window.P5PHONE_EXAMPLE_SUBGROUP_INTROS = {
+  'Image Sequences': '<p>A folder of numbered photos, played like a GIF. A GIF has only 256 colours and keeps every frame in one big file. '
+    + 'An image sequence keeps each frame as its own JPG, in full colour. The pig is 75 frames: 2.0 MB as JPGs, 13.3 MB as one GIF. '
+    + 'The clouds are 116 frames: 3.6 MB as JPGs, 32.6 MB as one GIF.</p>'
+    + '<p>These examples use <a href="https://github.com/ertdfgcvb/Sequencer" target="_blank" rel="noreferrer">Sequencer</a> by '
+    + '<a href="https://ertdfgcvb.xyz" target="_blank" rel="noreferrer">Andreas Gysin</a>, MIT licence. '
+    + 'The pig, footballer, marble and cloud photos come from Sequencer\'s own examples. They are not p5-phone\'s own. '
+    + '<a href="../Phone%20and%20Image%20Sequences/LICENSE-Sequencer.txt" target="_blank" rel="noreferrer">Sequencer licence</a>. '
+    + '<a href="https://github.com/npuckett/p5-phone/tree/main/examples/Phone%20and%20Image%20Sequences" target="_blank" rel="noreferrer">Read more and make your own</a>.</p>'
+};
+
 window.P5PHONE_EXAMPLES = [
   {
     id: 'blank-template',
@@ -657,6 +669,86 @@ window.P5PHONE_EXAMPLES = [
     sourcePath: 'examples/Phone%20and%20Gif/roll',
     webEditor: 'https://editor.p5js.org/npuckett/sketches/FgHXAZajKF',
     capabilities: ['motion', 'gif']
+  },
+  {
+    id: 'sequence-load-and-play',
+    title: 'Image Sequence Load and Play',
+    category: 'Reference',
+    subcategory: 'Image Sequences',
+    level: 'Starter',
+    p5: 'No p5.js',
+    description: 'Loads 116 photos of the sky with a progress bar, then plays them. No p5.js.',
+    path: 'Phone%20and%20Image%20Sequences/01_load_and_play/',
+    sourcePath: 'examples/Phone%20and%20Image%20Sequences/01_load_and_play',
+    platforms: ['iOS + Android', 'Desktop'],
+    credit: { label: 'Sequencer and photos by Andreas Gysin, MIT licence', href: 'https://github.com/ertdfgcvb/Sequencer' },
+    capabilities: ['image sequence', 'loading']
+  },
+  {
+    id: 'sequence-drag-to-turn',
+    title: 'Image Sequence Drag to Turn',
+    category: 'Reference',
+    subcategory: 'Image Sequences',
+    level: 'Starter',
+    p5: 'No p5.js',
+    description: 'Drag sideways and the pig turns. Sequencer does it alone, with no p5.js.',
+    path: 'Phone%20and%20Image%20Sequences/02_drag_to_turn/',
+    sourcePath: 'examples/Phone%20and%20Image%20Sequences/02_drag_to_turn',
+    platforms: ['iOS + Android', 'Desktop'],
+    credit: { label: 'Sequencer and photos by Andreas Gysin, MIT licence', href: 'https://github.com/ertdfgcvb/Sequencer' },
+    capabilities: ['image sequence', 'touch']
+  },
+  {
+    id: 'sequence-tilt-to-turn',
+    title: 'Image Sequence Tilt to Turn',
+    category: 'Reference',
+    subcategory: 'Image Sequences',
+    level: 'Intermediate',
+    p5: '2.x',
+    description: 'Tilt the phone side to side and rotationY picks the photo of the pig.',
+    path: 'Phone%20and%20Image%20Sequences/03_tilt_to_turn/',
+    sourcePath: 'examples/Phone%20and%20Image%20Sequences/03_tilt_to_turn',
+    credit: { label: 'Sequencer and photos by Andreas Gysin, MIT licence', href: 'https://github.com/ertdfgcvb/Sequencer' },
+    capabilities: ['image sequence', 'motion', 'orientation']
+  },
+  {
+    id: 'sequence-turn-on-the-table',
+    title: 'Image Sequence Turn on the Table',
+    category: 'Reference',
+    subcategory: 'Image Sequences',
+    level: 'Intermediate',
+    p5: '2.x',
+    description: 'Lay the phone flat and turn it like a dial. rotationZ turns the footballer.',
+    path: 'Phone%20and%20Image%20Sequences/04_turn_on_the_table/',
+    sourcePath: 'examples/Phone%20and%20Image%20Sequences/04_turn_on_the_table',
+    credit: { label: 'Sequencer and photos by Andreas Gysin, MIT licence', href: 'https://github.com/ertdfgcvb/Sequencer' },
+    capabilities: ['image sequence', 'motion', 'orientation']
+  },
+  {
+    id: 'sequence-shake-to-spin',
+    title: 'Image Sequence Shake to Spin',
+    category: 'Reference',
+    subcategory: 'Image Sequences',
+    level: 'Intermediate',
+    p5: '2.x',
+    description: 'Shake the phone to spin the marble. It slows to a stop by itself.',
+    path: 'Phone%20and%20Image%20Sequences/05_shake_to_spin/',
+    sourcePath: 'examples/Phone%20and%20Image%20Sequences/05_shake_to_spin',
+    credit: { label: 'Sequencer and photos by Andreas Gysin, MIT licence', href: 'https://github.com/ertdfgcvb/Sequencer' },
+    capabilities: ['image sequence', 'motion', 'deviceShaken']
+  },
+  {
+    id: 'sequence-tilt-to-run-time',
+    title: 'Image Sequence Tilt to Run Time',
+    category: 'Reference',
+    subcategory: 'Image Sequences',
+    level: 'Intermediate',
+    p5: '2.x',
+    description: 'Tip the phone to run the clouds forward or back. The tilt sets the speed.',
+    path: 'Phone%20and%20Image%20Sequences/06_tilt_to_run_time/',
+    sourcePath: 'examples/Phone%20and%20Image%20Sequences/06_tilt_to_run_time',
+    credit: { label: 'Sequencer and photos by Andreas Gysin, MIT licence', href: 'https://github.com/ertdfgcvb/Sequencer' },
+    capabilities: ['image sequence', 'motion', 'orientation']
   },
   {
     id: 'ux-compare',

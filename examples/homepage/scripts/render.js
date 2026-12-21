@@ -244,6 +244,12 @@
       companionLine = `<div class="example-meta">↳ <a href="${escapeHtml(fullHref)}" target="_blank" rel="noreferrer">${escapeHtml(example.companion.label)}</a></div>`;
     }
 
+    // Optional credit for outside work the example uses (e.g. a library and its photos).
+    let creditLine = '';
+    if (example.credit && example.credit.href) {
+      creditLine = `<div class="example-meta">Credit: <a href="${escapeHtml(example.credit.href)}" target="_blank" rel="noreferrer">${escapeHtml(example.credit.label)}</a></div>`;
+    }
+
     return `
       <article class="example-card">
         <button class="qr-expand-button" type="button" aria-label="Expand QR code for ${escapeHtml(example.title)}" aria-expanded="false">+</button>
@@ -255,6 +261,7 @@
         <div class="example-meta">${escapeHtml(example.subcategory)} / ${escapeHtml(example.level)} / ${escapeHtml(example.p5)}</div>
         <p>${escapeHtml(example.description)}</p>
         ${companionLine}
+        ${creditLine}
         <div class="tag-list">${capabilities}${platforms}</div>
         ${renderReferenceDrawer(example)}
         <div class="card-actions">
@@ -322,12 +329,19 @@
       .join('');
   }
 
+  // Intro text from examples-data.js. It is trusted HTML written in this repo, so it is not escaped.
+  function renderSubgroupIntro(subcategory) {
+    const intros = window.P5PHONE_EXAMPLE_SUBGROUP_INTROS || {};
+    if (!intros[subcategory]) return '';
+    return '<div class="example-subgroup-intro">' + intros[subcategory] + '</div>';
+  }
+
   function orderedSubcategories(category, groupedCategory) {
     const preferredOrder = {
       Start: ['Starter'],
       Input: ['Touch', 'Movement', 'Microphone', 'Speech', 'BLE', 'NFC', 'GPS', 'Camera'],
       Output: ['Sound', 'Vibration', 'Torch', 'Wake Lock', 'BLE'],
-      Reference: ['UI Styles', 'Phone and GIF', 'UX Compare']
+      Reference: ['UI Styles', 'Phone and GIF', 'Image Sequences', 'UX Compare']
     };
     const available = Object.keys(groupedCategory || {});
     const preferred = preferredOrder[category] || [];
@@ -374,6 +388,7 @@
         const subgroups = orderedSubcategories(category, grouped[category]).map(subcategory => `
           <section class="example-subgroup" id="${escapeHtml(exampleGroupId(category, subcategory))}">
             <h4>${escapeHtml(category === 'Start' && subcategory === 'Starter' ? 'Start' : subcategory)}</h4>
+            ${renderSubgroupIntro(subcategory)}
             ${renderSubgroupExamples(category, subcategory, grouped[category][subcategory])}
           </section>
         `).join('');
