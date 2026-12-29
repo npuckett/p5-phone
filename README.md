@@ -1329,7 +1329,8 @@ https://your-sketch.example/?shareHost=https://YOUR.workers.dev&room=my-game
 - `enableShareTap(label | options?)`, `enableShareButton(label | options?)`, `enableShareCanvas(label | options?)`, `enableShareBanner(label | options?)`, `enableShareMinimal(label | options?)`, `enableShareOn(selector)` — gesture-gated join UI
 - `shareConnect()` / `shareDisconnect()` — low-level connect/disconnect
 - `shareSet(path, value)` / `shareSetMe(path, value)` — explicit path writes (`'pos.x'`)
-- `shareEmit(name, data?)` — room one-shot events (not stored). Others receive them in `shareEvent(name, data, from)`, where `from` is the sender's id (the same `id` as in `guests`), so `guests.find(g => g.id === from)` is the sender's `me`
+- `shareEmit(name, data?, options?)` — room one-shot events (not stored). Others receive them in `shareEvent(name, data, from)`, where `from` is the sender's id (the same `id` as in `guests`), so `guests.find(g => g.id === from)` is the sender's `me`. With a third argument, `{ to: id }`, only that guest gets it (`id` from `guests[i].id`, `from` or `shareOwner`). It returns `false` and sends nothing if that guest is not here, or if the server is older
+- `shareOn(name, fn)` — run `fn(data, from)` for each event with that name. Several can listen, and the sketch's own `shareEvent()` still runs, so an add-on does not take it over. Returns a function that stops listening
 - `shareClear()` — put `shared` back to the value you gave `shareSetup()` (or `{}`) for every phone in the room, and erase the kept copy
 - `isShareSupported()` — WebSocket availability check
 - `shareGuest(id)` — the guest with that id (its `me`), or your own `me` for your own id, or `null`. Use it with `from` in `shareEvent(name, data, from)` to find who sent an event
@@ -1344,6 +1345,7 @@ https://your-sketch.example/?shareHost=https://YOUR.workers.dev&room=my-game
 - `window.shareSupported`, `shareConnected`, `shareStatus`, `shareError`, `shareRoom`, `shareClientId`, `shareIsHost`
 - `window.shareKept` — `true` once the server has said it keeps this room; `window.shareKeptUntil` — when the kept copy is deleted if nothing changes (ms, like `Date.now()`), or `0`
 - `window.shareQuiet` — `true` once the server has said it will not send this phone the other phones' `me` changes
+- `window.shareOwned` — `true` in a room that belongs to someone, such as a robot's; `window.shareOwner` — the `id` of that guest, or `''` while it is not here. The server checks it, so no page can pose as the owner
 
 **Optional callbacks:**
 
@@ -1441,6 +1443,16 @@ shareSetup({ host: 'https://YOUR.workers.dev', room: 'class', me: { role: 'proje
 - `shareQuiet` is `true` once the server has agreed. Against an older worker it stays `false` and the sketch gets everything, as before. The console says so.
 - 29 quiet phones and a projector make the room send about 290 `me` messages a second, down from about 8,700 with 30 ordinary phones. Each quiet phone is sent about 5 messages a second (the `shared.average` writes) instead of about 290.
 - Redeploy your worker (`npx wrangler deploy`) to use it. Details: [companion/P5PhoneShare/README.md](companion/P5PhoneShare/README.md#quiet-a-page-that-does-not-read-the-other-phones-values).
+
+**A room that belongs to a robot, and events to one phone.** When phones control one thing, the program that runs it owns the room. Pages see which guest it is, and can talk to it alone:
+
+```javascript
+if (shareOwner) shareEmit('/target', [0, -65, 40], { to: shareOwner });
+shareOn('/state', (data, from) => { if (from === shareOwner) position = data; });
+```
+
+- Works in rooms whose owner made the name, such as ur-robot-bridge's. In your own rooms `shareOwned` is `false`, and `{ to: guests[0].id }` still works.
+- Redeploy your worker (`npx wrangler deploy`) to use it. Details: [companion/P5PhoneShare/README.md](companion/P5PhoneShare/README.md#rooms-with-an-owner-and-events-to-one-phone).
 
 **Roadmap (not built yet):** remember host in `localStorage`, short room codes only, one-click Cloudflare deploy button, optional Supabase/Vercel adapters.
 

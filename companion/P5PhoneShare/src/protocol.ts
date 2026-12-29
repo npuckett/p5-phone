@@ -6,7 +6,8 @@
 // v2: 'batch' messages, and shared patches are echoed to their sender.
 // The keep option (hello.keep, welcome.keep, 'kept', 'clear', 'reset') and the quiet option
 // (hello.quiet, welcome.quiet) are optional and added without a version bump: a peer that
-// does not know them ignores the fields and the messages.
+// does not know them ignores the fields and the messages. So are a room's owner (hello.owner,
+// welcome.owner, presence.owner) and events to one member (welcome.direct, emit.to).
 export const SHARE_PROTOCOL_VERSION = 2;
 
 // The keep option: a room that keeps `shared` after the last phone leaves.
@@ -21,16 +22,16 @@ export type KeepPolicy = { expire: number };
 export type ShareScope = 'shared' | 'me';
 
 export type ShareMessage =
-  | { type: 'hello'; v: number; app: string; room: string; me: Record<string, unknown>; shared?: Record<string, unknown>; keep?: { expire?: number }; quiet?: boolean }
-  | { type: 'welcome'; v: number; clientId: string; isHost: boolean; shared: Record<string, unknown>; guests: GuestEntry[]; you: Record<string, unknown>; keep?: KeepStatus; quiet?: boolean }
+  | { type: 'hello'; v: number; app: string; room: string; me: Record<string, unknown>; shared?: Record<string, unknown>; keep?: { expire?: number }; quiet?: boolean; owner?: string }
+  | { type: 'welcome'; v: number; clientId: string; isHost: boolean; shared: Record<string, unknown>; guests: GuestEntry[]; you: Record<string, unknown>; keep?: KeepStatus; quiet?: boolean; owner?: string | null; direct?: boolean }
   | { type: 'kept'; v: number; expire: number; remaining: number }
   | { type: 'clear'; v: number; shared?: Record<string, unknown> }
   | { type: 'reset'; v: number; shared: Record<string, unknown> }
   | { type: 'patch'; v: number; scope: ShareScope; path: string; value?: unknown; clientId?: string }
   | { type: 'batch'; v: number; ops: PatchOp[]; clientId?: string }
-  | { type: 'presence'; v: number; guests: GuestEntry[]; joined?: string; left?: string }
+  | { type: 'presence'; v: number; guests: GuestEntry[]; joined?: string; left?: string; owner?: string | null }
   | { type: 'host'; v: number; clientId: string; isHost: boolean }
-  | { type: 'emit'; v: number; name: string; data?: unknown; clientId?: string }
+  | { type: 'emit'; v: number; name: string; data?: unknown; clientId?: string; to?: string }
   | { type: 'error'; v: number; message: string };
 
 export type KeepStatus = {
@@ -107,6 +108,49 @@ export function parseQuiet(raw: unknown): boolean {
  */
 export function opsForQuiet(ops: PatchOp[]): PatchOp[] {
   return ops.filter((op) => op.scope === 'shared');
+}
+
+/**
+ * A room with an owner. Its name ends in a dot and a tag, and the tag is a fingerprint of a
+ * secret key: 'comet.k3m9…'. Whoever sends the key in hello.owner is the owner. Everyone may
+ * know the name, and it does not give the key away, so nobody else can take the room, even
+ * while it is empty. The server stores nothing for this.
+ */
+export const OWNER_TAG_LENGTH = 16; // 5 bits a letter: 80 bits
+const OWNER_ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789'; // 32, without l, o, 0 and 1
+const OWNER_TAG = new RegExp(`\\.([${OWNER_ALPHABET}]{${OWNER_TAG_LENGTH}})$`);
+export const OWNER_KEY_MIN = 32; // characters, so a short word cannot be a key
+
+/** The tag at the end of an owned room's name, or null for an ordinary room. */
+export function ownerTagOf(room: string): string | null {
+  return OWNER_TAG.exec(room)?.[1] ?? null;
+}
+
+/** The tag that belongs to a key: the first letters of SHA-256('p5-phone-share owner:' + key). */
+export async function ownerTag(key: string): Promise<string> {
+  const text = new TextEncoder().encode('p5-phone-share owner:' + key);
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', text));
+  let tag = '';
+  let bits = 0;
+  let held = 0;
+  for (const byte of hash) {
+    bits = (bits << 8) | byte;
+    held += 8;
+    while (held >= 5 && tag.length < OWNER_TAG_LENGTH) {
+      held -= 5;
+      tag += OWNER_ALPHABET[(bits >> held) & 31];
+    }
+    bits &= (1 << held) - 1;
+  }
+  return tag;
+}
+
+/** Whether this hello.owner is the key of this room. */
+export async function ownsRoom(room: string, key: unknown): Promise<boolean> {
+  const tag = ownerTagOf(room);
+  if (tag === null || typeof key !== 'string') return false;
+  if (key.length < OWNER_KEY_MIN || key.length > 200) return false;
+  return (await ownerTag(key)) === tag;
 }
 
 export function cloneJson<T>(value: T): T {

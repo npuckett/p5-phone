@@ -116,6 +116,8 @@ window.shareIsHost = false;
 window.shareKept = false; // true when the server confirmed it keeps this room (the keep option)
 window.shareKeptUntil = 0; // ms timestamp when the kept copy is deleted if nothing changes, or 0
 window.shareQuiet = false; // true when the server confirmed it will not send other phones' me changes (the quiet option)
+window.shareOwned = false; // true in a room that belongs to someone, such as a robot's
+window.shareOwner = ''; // the id of that room's owner, or '' while it is not here. Only the owner can have it
 window.shared = {};
 window.me = {};
 window.guests = [];
@@ -380,6 +382,8 @@ let _sharePending = new Map(); // shared path -> my sent writes the worker has n
 let _shareHiddenClosed = false; // socket closed because the page was hidden
 let _shareVisibilityBound = false;
 let _shareKeptSeen = false; // a welcome said this room is kept (cleared by shareSetup)
+let _shareDirect = false; // this server can send an event to one member (welcome.direct)
+let _shareListeners = []; // shareOn() listeners: { name, fn }
 
 const _gestureLockState = {
   locked: false,
@@ -3301,6 +3305,7 @@ function shareSetup(config) {
   window.shareKept = false;
   window.shareKeptUntil = 0;
   window.shareQuiet = false;
+  _shareSetOwner(undefined);
   _shareKeptSeen = false;
   _shareReadySent = false;
   debug(
@@ -3433,7 +3438,14 @@ function shareSetMe(path, value) {
   return true;
 }
 
-function shareEmit(name, data) {
+/**
+ * Send a one-shot event. Everyone else in the room gets it, or one member with { to: id }.
+ * @param {string} name
+ * @param {*} [data]
+ * @param {{to?: string}} [options] to: the id of one guest, such as guests[0].id or shareOwner
+ * @returns {boolean} false if it was not sent
+ */
+function shareEmit(name, data, options) {
   if (!window.shareConnected) {
     debugWarn('shareEmit(): not connected.');
     return false;
@@ -3446,6 +3458,24 @@ function shareEmit(name, data) {
     debugError('shareEmit(): data must be JSON-serializable.');
     return false;
   }
+  // An event meant for one member is never sent to everyone instead, so { to: undefined } and
+  // an older server both refuse it.
+  let to = null;
+  if (options && typeof options === 'object' && 'to' in options) {
+    to = options.to;
+    if (typeof to !== 'string' || to.length === 0) {
+      debugError('shareEmit(): to must be the id of a guest, such as guests[0].id.');
+      return false;
+    }
+    if (!_shareGuestsById.has(to) || to === window.shareClientId) {
+      debugWarn('shareEmit(): nobody else in the room has the id ' + to + '.');
+      return false;
+    }
+    if (!_shareDirect) {
+      debugWarn('shareEmit(): this server cannot send to one guest (redeploy P5PhoneShare). Not sent.');
+      return false;
+    }
+  }
   // Send queued changes first, so others see the state the event refers to.
   _shareFlush();
   const msg = {
@@ -3456,7 +3486,46 @@ function shareEmit(name, data) {
   if (data !== undefined) {
     msg.data = _shareCloneJson(data);
   }
+  if (to !== null) msg.to = to;
   return _shareSend(msg);
+}
+
+/**
+ * Listen for one event by name, as many times as you like. The sketch's own shareEvent()
+ * still runs, so an add-on can listen without taking it.
+ * @param {string} name
+ * @param {function(*, string|null)} fn called with (data, from)
+ * @returns {function()} call it to stop listening
+ */
+function shareOn(name, fn) {
+  if (typeof name !== 'string' || name.length === 0 || typeof fn !== 'function') {
+    debugError('shareOn(name, fn) needs an event name and a function.');
+    return function() {};
+  }
+  const listener = { name: name, fn: fn };
+  _shareListeners.push(listener);
+  return function() {
+    _shareListeners = _shareListeners.filter(function(l) { return l !== listener; });
+  };
+}
+
+function _shareTellListeners(name, data, from) {
+  const listeners = _shareListeners; // a listener may stop itself while this runs
+  for (let i = 0; i < listeners.length; i++) {
+    if (listeners[i].name !== name) continue;
+    try {
+      listeners[i].fn(data, from);
+    } catch (err) {
+      console.error(err); // one add-on's mistake does not stop the others or the sketch
+    }
+  }
+}
+
+// The room's owner, from a welcome or presence message. The server leaves the field out for
+// an ordinary room, and sends null while the owner is not here. An older server never has it.
+function _shareSetOwner(owner) {
+  window.shareOwned = owner !== undefined;
+  window.shareOwner = typeof owner === 'string' ? owner : '';
 }
 
 // ---- Share helpers -------------------------------------------------------------
@@ -3762,6 +3831,8 @@ function _shareHandleMessage(raw) {
         debugWarn('share: keep was asked for, but this room is not kept. Either the room was ' +
           'created without keep and is still open, or the server is older (redeploy P5PhoneShare).');
       }
+      _shareSetOwner(msg.owner);
+      _shareDirect = msg.direct === true;
       // The welcome says whether the server used the quiet option. An older server ignores it.
       window.shareQuiet = msg.quiet === true;
       if (_shareProfile && _shareProfile.quiet && !window.shareQuiet) {
@@ -3801,6 +3872,7 @@ function _shareHandleMessage(raw) {
         }
       }
       _shareRebuildGuestsArray();
+      _shareSetOwner(msg.owner);
       // The worker names who joined or left. guests is already up to date when these run.
       if (typeof msg.joined === 'string' && msg.joined !== window.shareClientId &&
           _shareGuestsById.has(msg.joined) && typeof shareJoined === 'function') {
@@ -3820,12 +3892,15 @@ function _shareHandleMessage(raw) {
       }
       break;
     }
-    case 'emit':
+    case 'emit': {
+      // The worker stamps every event with the sender's id, so a sketch can tell who sent it.
+      const from = typeof msg.clientId === 'string' ? msg.clientId : null;
+      _shareTellListeners(msg.name, msg.data, from);
       if (typeof shareEvent === 'function') {
-        // The worker stamps every event with the sender's id, so a sketch can tell who sent it.
-        shareEvent(msg.name, msg.data, typeof msg.clientId === 'string' ? msg.clientId : null);
+        shareEvent(msg.name, msg.data, from);
       }
       break;
+    }
     case 'kept':
       // Each change moves the deadline; the server says where it is now.
       _shareSetKept(msg);
@@ -3960,6 +4035,7 @@ function shareConnect() {
       // A page that is out of the room must not keep counting phones it can no longer see.
       _shareGuestsById = new Map();
       _shareRebuildGuestsArray();
+      window.shareOwner = ''; // still an owned room, and nobody is here as far as this page knows
       if (wasConnected && typeof shareClosed === 'function') {
         shareClosed();
       }
@@ -3995,6 +4071,7 @@ function shareDisconnect() {
   window.shareKept = false;
   window.shareKeptUntil = 0;
   window.shareQuiet = false;
+  _shareSetOwner(undefined);
   _shareReadySent = false;
   _shareGuestsById = new Map();
   _shareRebuildGuestsArray();
@@ -5286,6 +5363,7 @@ window.shareDisconnect = shareDisconnect;
 window.shareSet = shareSet;
 window.shareSetMe = shareSetMe;
 window.shareEmit = shareEmit;
+window.shareOn = shareOn;
 window.shareClear = shareClear;
 window.shareGuest = shareGuest;
 window.guestsWith = guestsWith;
@@ -6320,6 +6398,7 @@ const _p5PhoneMethods = {
   shareSet,
   shareSetMe,
   shareEmit,
+  shareOn,
   shareClear,
   shareGuest,
   guestsWith,

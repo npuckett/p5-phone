@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+**Redeploy the worker (`npx wrangler deploy`) for these.** No migration. The wire protocol is still v2: older pages work with the new worker, and the new library works with an older worker, without these features.
+
+### Added
+- **Events to one phone.** `shareEmit(name, data, { to: id })` sends an event to that guest only. It returns `false` and sends nothing when the guest is not here, when `to` is missing or empty, or when the server is older, so a private event never goes to everyone by mistake.
+- **`shareOn(name, fn)`** listens for one event by name, as `fn(data, from)`, and returns a function that stops it. The sketch's own `shareEvent()` still runs, so an add-on does not have to take it.
+- **Rooms with an owner.** `shareOwned` and `shareOwner` say that a room belongs to a program such as a robot's bridge, and which guest it is. The server checks this with a secret key that the room's name was made from, so no page can pose as the owner, even after the room has been empty. Pages can see an owner but not be one.
+- `npm run test:share-owner`, 62 checks against `wrangler dev`, with the last release's worker and client in the mix. `npm test` gains 7 contract checks.
+
+### Fixed
+- **A page could join a Share room under another phone's id.** PartyServer takes an id from `?_pk=` in the address, so a page that asked for a guest's id got it, and its events and `me` changes counted as that guest's. The worker now ignores it and chooses every id. p5-phone never used it.
+
 ## [1.16.1] - 2026-10-26
 
 ### Fixed

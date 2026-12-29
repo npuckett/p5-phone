@@ -17,6 +17,8 @@ import {
   isSafePath,
   jsonBytes,
   opsForQuiet,
+  ownerTagOf,
+  ownsRoom,
   parseKeep,
   parseQuiet,
   type GuestEntry,
@@ -33,6 +35,8 @@ type ConnState = {
   // The quiet option: this connection is not sent other phones' `me` changes. Set from
   // hello.quiet and kept in the connection's state, so it survives hibernation.
   quiet?: boolean;
+  // This connection proved it holds the room's key (hello.owner).
+  owner?: boolean;
 };
 
 type RoomMeta = {
@@ -52,10 +56,12 @@ function emptyState(): ConnState {
   return { me: {}, helloDone: false };
 }
 
-// A connection's state with its `me`. `quiet` is written only when it is on, so the state of
-// an ordinary connection is the same as before the quiet option.
-function connState(me: Record<string, unknown>, quiet: boolean): ConnState {
-  return quiet ? { me, helloDone: true, quiet: true } : { me, helloDone: true };
+// A connection's state with its `me`. `quiet` and `owner` are written only when they are on.
+function connState(me: Record<string, unknown>, quiet: boolean, owner: boolean): ConnState {
+  const state: ConnState = { me, helloDone: true };
+  if (quiet) state.quiet = true;
+  if (owner) state.owner = true;
+  return state;
 }
 
 export class ShareRoom extends Server {
@@ -278,7 +284,19 @@ export class ShareRoom extends Server {
     // The quiet option: hello.quiet asks not to be sent other phones' `me` changes. The
     // welcome says whether it was used. An older server ignores the field and sends everything.
     const quiet = parseQuiet(msg.quiet);
-    connection.setState(connState(me, quiet));
+    connection.setState(connState(me, quiet, false));
+
+    // The room's owner proves itself with the key that the room's name was made from. A wrong
+    // key joins as an ordinary member, and is told.
+    if (msg.owner !== undefined && ownerTagOf(this.name) !== null) {
+      if (await ownsRoom(this.name, msg.owner)) {
+        const now = (connection.state || emptyState()) as ConnState;
+        connection.setState(connState(now.me, quiet, true));
+        this.replaceOwner(connection);
+      } else {
+        this.sendError(connection, 'That is not the key of this room');
+      }
+    }
 
     // A kept room whose time ran out (and whose alarm has not run yet) is gone. This phone
     // starts a new room.
@@ -331,6 +349,8 @@ export class ShareRoom extends Server {
     const keep = this.keepStatus();
     if (keep) welcome.keep = keep;
     if (quiet) welcome.quiet = true;
+    if (ownerTagOf(this.name) !== null) welcome.owner = this.ownerId();
+    welcome.direct = true; // this server can send an event to one member
     connection.send(encodeMessage(welcome));
     if (keepRefused) this.sendError(connection, keepRefused);
 
@@ -423,7 +443,7 @@ export class ShareRoom extends Server {
     }
     if (applied.length === 0) return;
 
-    if (meChanged) connection.setState(connState(state.me, state.quiet === true));
+    if (meChanged) connection.setState(connState(state.me, state.quiet === true, state.owner === true));
     const shared = applied.filter((op) => op.scope === 'shared');
     if (shared.length) {
       if (this.keep) this.touchedAt = Date.now();
@@ -534,7 +554,47 @@ export class ShareRoom extends Server {
       data: msg.data === undefined ? undefined : cloneJson(msg.data),
       clientId: connection.id
     };
+    if (msg.to !== undefined) {
+      // To one member. Someone who has just left is not an error: the sender hears of it in
+      // the next presence. It never falls back to telling everyone.
+      if (typeof msg.to !== 'string' || msg.to.length === 0) {
+        this.sendError(connection, 'emit.to must be the id of one member');
+        return;
+      }
+      if (msg.to === connection.id) return;
+      out.to = msg.to;
+      for (const c of this.getConnections()) {
+        if (c.id !== msg.to || !((c.state as ConnState | null)?.helloDone)) continue;
+        try {
+          c.send(encodeMessage(out));
+        } catch (_e) {
+          c.close(1011, 'Unexpected error');
+        }
+      }
+      return;
+    }
     this.broadcast(encodeMessage(out), [connection.id]);
+  }
+
+  // The owner's connection, or null while it is not here.
+  private ownerId(exclude: string[] = []): string | null {
+    for (const c of this.getConnections()) {
+      if (exclude.includes(c.id)) continue;
+      if ((c.state as ConnState | null)?.owner === true) return c.id;
+    }
+    return null;
+  }
+
+  // The owner lost its connection and is back before the old one timed out. The newest one is
+  // the owner, so members never see two.
+  private replaceOwner(owner: Connection) {
+    for (const c of [...this.getConnections()]) {
+      const state = c.state as ConnState | null;
+      if (c.id === owner.id || state?.owner !== true) continue;
+      c.setState(connState(state.me, state.quiet === true, false));
+      if (this.hostId === c.id) this.hostId = owner.id;
+      c.close(4001, 'The owner joined again');
+    }
   }
 
   private async electHost(connections: Connection[] = [...this.getConnections()]) {
@@ -578,6 +638,7 @@ export class ShareRoom extends Server {
       joined,
       left
     };
+    if (ownerTagOf(this.name) !== null) msg.owner = this.ownerId(left ? [left] : []);
     this.broadcast(encodeMessage(msg), exclude);
   }
 
@@ -603,6 +664,13 @@ export default {
         'P5PhoneShare PartyServer is running. Connect with p5-phone shareSetup({ host }).\n',
         { headers: { 'content-type': 'text/plain; charset=utf-8' } }
       );
+    }
+
+    // PartyServer lets a client pick its own id with ?_pk=. Ids say who sent something, so the
+    // server chooses every one of them, and nobody can join as someone else.
+    if (url.searchParams.has('_pk')) {
+      url.searchParams.delete('_pk');
+      request = new Request(url, request);
     }
 
     return (

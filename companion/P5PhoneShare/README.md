@@ -87,7 +87,9 @@ Re-deploy anytime with `npx wrangler deploy` after you change server code. Your 
 | `enableShareTap()` / `shareConnect()` | Join from a user gesture |
 | `shared`, `me`, `guests` | Live synced objects |
 | `shareIsHost`, `shareConnected`, `shareStatus` | Status |
-| `shareEmit(name, data?)` | Room one-shot events |
+| `shareEmit(name, data?, { to })` | Room one-shot events, to everyone or to one guest |
+| `shareOn(name, fn)` | Listen for one event, next to the sketch's own `shareEvent()` |
+| `shareOwned`, `shareOwner` | Does this room belong to someone, such as a robot, and which guest is it |
 | `shareReady()` / `shareReceive()` / `shareEvent()` | Optional callbacks |
 | `shareSetup({ keep })` | Keep the room's `shared` after the last phone leaves (see below) |
 | `shareClear()` | Put `shared` back to its starting value for everyone, and erase the kept copy |
@@ -156,6 +158,27 @@ shareSetup({
 - **What it does not save.** Joins and leaves are the same for everyone. Each one sends the whole guest list, with every guest's `me`. While 30 phones join one by one, that is about 45 KB in all. An Arduino board using the P5PhoneShareArduino library asks for it with `share.setQuiet(true)`.
 
 **Server update needed.** Redeploy the worker (`npx wrangler deploy`) before sketches use `quiet`. Nothing else changes: no migration, no new binding. Until the worker is redeployed, a quiet sketch works but is not quiet.
+
+## Rooms with an owner, and events to one phone
+
+For a room where phones control one thing, such as a robot. The program that runs the robot owns the room, and every page can see which guest it is.
+
+```js
+if (shareOwned && shareOwner) {
+  const robot = shareGuest(shareOwner);              // its me. No page can pose as it
+  shareEmit('/target', [0, -65, 40], { to: shareOwner });  // only the robot gets this
+}
+shareOn('/state', (data, from) => {
+  if (from === shareOwner) position = data;
+});
+```
+
+- **To one phone.** `shareEmit(name, data, { to: id })` works in any room, with any guest's `id`. It returns `false`, and sends nothing, if that guest is not here.
+- **Who is who.** The server chooses every id, so `from` is always the real sender.
+- **An ordinary room** has `shareOwned === false`. Nothing changes for it.
+- A room is owned because of its name, which its owner makes from a secret key. See [PROTOCOL.md](./PROTOCOL.md#owner-a-room-that-belongs-to-someone).
+
+**Server update needed.** Redeploy the worker (`npx wrangler deploy`). No migration. Until then `shareOwned` stays `false`, and `shareEmit` with `to` returns `false` rather than telling everyone. On an older worker a page could also join under another phone's id.
 
 ## Free tier notes
 

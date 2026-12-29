@@ -22,6 +22,12 @@ The keep option (see [Keep](#keep-the-room-between-visits)) is part of v2. It ad
 
 The quiet option (see [Quiet](#quiet-a-connection-that-skips-other-phones-me-changes)) is part of v2 too. It adds one optional field to `hello` and one to `welcome` (`quiet`), and no messages. An old worker ignores `hello.quiet` and sends everything, and its `welcome` has no `quiet`, so the client knows the option was not used. An old client never sends it.
 
+A room's owner and events to one member (see [Owner](#owner-a-room-that-belongs-to-someone) and [`emit`](#emit-bidirectional)) are part of v2 as well. They add optional fields: `hello.owner`, `welcome.owner`, `welcome.direct`, `presence.owner` and `emit.to`. An old server ignores `hello.owner`, and **sends an event with `to` to everyone**, so a client sends `to` only after a `welcome` with `direct`.
+
+## Ids
+
+The server chooses each connection's id, tells it in `welcome.clientId`, and puts it on everything that connection sends. A `clientId` in a message from a client is ignored, and so is PartyServer's `?_pk=` in the address, which let a client pick its own id on servers older than this.
+
 ## Messages
 
 ### `hello` (client → server)
@@ -37,10 +43,12 @@ Sent once after the socket opens.
   "me": { "name": "anon", "x": 0 },
   "shared": { "score": 0 },
   "keep": { "expire": 604800000 },
-  "quiet": true
+  "quiet": true,
+  "owner": "…"
 }
 ```
 
+- `owner` — optional. The secret key of an owned room (see [Owner](#owner-a-room-that-belongs-to-someone)). Never relayed or stored. A wrong key gets an `error`, and the client joins as an ordinary member. Ignored in an ordinary room.
 - `quiet` — optional. `true` asks not to be sent other clients' `me` changes (see [Quiet](#quiet-a-connection-that-skips-other-phones-me-changes)). Only the boolean `true` counts. It belongs to this connection, and every client chooses for itself. A server that does not know it ignores it.
 - `keep` — optional. Ask for the room to be kept after the last client leaves. `expire` is in ms (clamped by the server to 1 second to 30 days; 7 days when missing). Only the client that creates the room (becomes host in an empty room) sets the policy. Ignored otherwise, and ignored by a server that does not know it.
 - `me` — this client's current per-guest object (JSON-serializable). The client sends what it has now, so fields set before joining, or before a reconnect, are kept.
@@ -58,9 +66,14 @@ Sent once after the socket opens.
   "guests": [{ "id": "…", "data": { "name": "other" } }],
   "you": { "name": "anon", "x": 0 },
   "keep": { "expire": 604800000, "remaining": 604711000 },
-  "quiet": true
+  "quiet": true,
+  "owner": "…",
+  "direct": true
 }
 ```
+
+- `owner` — only in an owned room: the owner's id, or `null` while it is not here. The owner itself sees its own `clientId` here, and that is how it knows its key was accepted.
+- `direct` — `true`: this server can send an event to one member (`emit.to`). Missing on an older server.
 
 - `quiet` — present (and `true`) only when this connection is quiet. A client that sent `hello.quiet` and gets no `quiet` here knows its option was not used, because the server is older.
 
@@ -114,6 +127,8 @@ Several patches in one frame, applied in order. The client queues changes and fl
 }
 ```
 
+In an owned room it also has `owner`, as in `welcome`.
+
 Sent to every connection (quiet ones too) each time a client joins or leaves. `guests` lists everyone in the room at that moment, the receiver included, and each `data` is that client's `me` as the server holds it at that moment.
 
 ### `host` (server → client)
@@ -139,9 +154,12 @@ Room one-shot events (not stored).
   "v": 2,
   "name": "pulse",
   "data": { "x": 10 },
-  "clientId": "…"
+  "clientId": "…",
+  "to": "…"
 }
 ```
+
+- `to` — optional. The id of one member. Only that member is sent the event, with `to` still in it. Without `to`, everyone but the sender is. If that member has left, nobody gets it and there is no `error`. A `to` that is not a non-empty string gets an `error`, and the event reaches nobody.
 
 ### `kept` (server → client)
 
@@ -204,6 +222,28 @@ What a quiet connection still does: it sends its own `me` and `shared` changes a
 **What `guests` holds for a quiet client.** The list is correct for who is here (every join and leave arrives in `presence`), and each entry's `me` is a snapshot. It is taken when the client joins (`welcome.guests`), and taken again each time anyone joins or leaves (`presence.guests`). Between those moments it does not change, because the `me` patches are not sent. So `role`, `name` and anything else a client put in `hello.me` is there from the start. A value a client changes later shows up only at the next join or leave. A client that needs live values must not be quiet.
 
 The server never sends a quiet connection anything that an ordinary connection would not get, so a client that handles every message of an ordinary connection handles a quiet one. Old clients never send `quiet`, so nothing changes for them.
+
+## Owner: a room that belongs to someone
+
+Some rooms have one member that the others control, such as a robot. The others need to know which member that is, and no page may pose as it.
+
+**The name.** An owned room's name ends in a dot and a 16-letter tag: `comet.33vffpuazf8cyi8r`. The tag is made from a secret key:
+
+1. The key is random text, 32 to 200 characters. 32 random bytes as base64url is 43.
+2. Take the SHA-256 of the UTF-8 text `p5-phone-share owner:` followed by the key.
+3. Write its first 80 bits as 16 letters, 5 bits each, highest first, from `abcdefghijkmnpqrstuvwxyz23456789`.
+
+The key made of 43 `k`s has the tag `33vffpuazf8cyi8r`.
+
+**The proof.** The owner sends the key in `hello.owner`. The server makes the tag from it and compares. The server stores nothing, so this holds after the room has been empty, and after a server restart. Knowing the room's name (from a QR code, say) does not help anyone become the owner.
+
+**What the others see.** `welcome.owner` and `presence.owner` name the owner's id. Its events carry that id as `clientId`, which only the server writes.
+
+**Coming back.** If the owner joins again while its lost connection is still listed, the new connection is the owner and the old one is closed with code `4001`. If the old one was host, the new one is host.
+
+**What it does not do.** Owning a room gives no power over it: any member can still write `shared` or send events. It says who is who. A room's name is also all that is needed to join, so use a new one each time.
+
+Any other name is an ordinary room, and works as before. A page on the web has nowhere to keep a secret, so p5-phone and three-phone can see an owner but not be one. The owner is a program such as ur-robot-bridge.
 
 ## Serialization rules
 

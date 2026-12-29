@@ -237,5 +237,21 @@ if (!server) {
   assert(mixed.length === 3, 'server: opsForQuiet does not change its input');
 }
 
+(async () => {
+if (server) {
+  const TAG = '33vffpuazf8cyi8r';
+  // ---- a room's owner (server side) ----
+  // The same key and tag are in ur-robot-bridge's tests, so the two cannot drift apart.
+  const key = 'k'.repeat(43);
+  assert(await server.ownerTag(key) === TAG, 'server: the tag of a known key');
+  assert(server.ownerTagOf('robot%3Acomet.' + TAG) === TAG, 'server: an owned room\'s name ends in a dot and its tag');
+  assert(['demo', 'my.room', TAG, 'comet-' + TAG, 'comet.' + TAG + 'x', 'comet.' + TAG.toUpperCase()].every((r) => server.ownerTagOf(r) === null), 'server: other names are ordinary rooms');
+  assert(await server.ownsRoom('comet.' + TAG, key) === true, 'server: the key owns its room');
+  assert(await server.ownsRoom('comet.' + TAG, 'j' + key.slice(1)) === false, 'server: another key does not');
+  assert(await server.ownsRoom('demo', key) === false, 'server: no key owns an ordinary room');
+  assert(await server.ownsRoom('comet.' + await server.ownerTag('short'), 'short') === false, 'server: a short word is not a key');
+}
+
 console.log(`Share contract tests: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);
+})();
