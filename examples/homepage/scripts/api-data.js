@@ -159,6 +159,24 @@ enableMicTap('Tap for the microphone');`,
     ]
   },
   {
+    id: 'robot',
+    title: 'Drive a robot',
+    description: 'Move a Universal Robots arm from phones and tablets, alone, in turns, or as a group. UR Robot Bridge, a free app, opens a Share room for its robot and shows a code to scan. With no robot it runs a fake one, so you can try it on your own laptop. For now it lets phones in for the fake robot and a simulator, not for an arm. The functions below come from phone-robot.js, a file in each starter, not from this library. Host the page on GitHub Pages or similar: the p5.js Web Editor does not pass the room on to the sketch.',
+    relatedApisTitle: 'Guide and starters',
+    relatedApis: [
+      { label: 'Phones, in the UR Robot Bridge guide', href: 'https://digitalfuturesocadu.github.io/ur-robot-bridge/phones.html', summary: 'How to try it, the starters to download, who drives, and what to do when something goes wrong.' },
+      { label: 'Starters on GitHub', href: 'https://github.com/DigitalFuturesOCADU/ur-robot-bridge/tree/main/templates', summary: 'Three for p5.js: one person, taking turns, and a group together. AGENTS.md in each lists every function.' }
+    ],
+    items: [
+      { name: 'robotSetup', signature: "robotSetup({ name: 'Ana' })", summary: 'Call it in setup(). The room comes from the scanned code. Returns false when there is none.', tags: ['share', 'setup'] },
+      { name: 'enableRobotTap', signature: "enableRobotTap('Tap to join')", summary: 'Joins the robot\'s room from a tap, and keeps the screen on.', tags: ['share', 'tap'] },
+      { name: 'robotFinger', signature: 'if (robotFinger && robotMayDrive) { ... }', summary: 'Where the finger is, in pixels, or null when none is down. Drive only while it is set. When the targets stop, the arm pauses.', tags: ['share', 'touch'] },
+      { name: 'robotTarget', signature: 'robotTarget(x, y, z)', summary: 'Follow a point, in centimetres. Call it from draw() while a finger is down. One phone in the room drives at a time, and the bridge ignores the others.', tags: ['share'] },
+      { name: 'robotAcross / robotDeep / robotUp', signature: 'robotAcross(robotFinger.x / width)', summary: 'Turn 0 to 1 into centimetres across the robot\'s working area, so the same page works with every robot.', tags: ['share'] },
+      { name: 'robotState / robotStatus', signature: 'robotState.x', summary: 'Where the tool is, 5 times a second, and the bridge\'s last words, such as Following.', tags: ['share', 'status'] }
+    ]
+  },
+  {
     id: 'nfc',
     title: 'NFC',
     description: 'Web NFC helpers for Android Chrome sketches that read physical tags and assign aliases. Compatible with widely available NFC Type 2 tags (NTAG213/215/216) and any NDEF-formatted tag.',

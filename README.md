@@ -117,6 +117,7 @@ p5-phone automatically detects the p5.js version and adjusts its internal touch 
   - [GPS / Geolocation (iOS + Android)](#gps--geolocation-ios--android)
   - [Bluetooth Low Energy (Web Bluetooth)](#bluetooth-low-energy-web-bluetooth)
   - [Share (multi-user shared state)](#share-multi-user-shared-state)
+  - [Drive a robot](#drive-a-robot)
   - [Speech Recognition Activation](#speech-recognition-activation)
   - [PhoneCamera (ML5 Integration)](#phonecamera-ml5-integration)
 - [Utilities](#utilities)
@@ -1455,6 +1456,42 @@ shareOn('/state', (data, from) => { if (from === shareOwner) position = data; })
 - Redeploy your worker (`npx wrangler deploy`) to use it. Details: [companion/P5PhoneShare/README.md](companion/P5PhoneShare/README.md#rooms-with-an-owner-and-events-to-one-phone).
 
 **Roadmap (not built yet):** remember host in `localStorage`, short room codes only, one-click Cloudflare deploy button, optional Supabase/Vercel adapters.
+
+### Drive a robot
+
+Phones and tablets can move a Universal Robots arm through [UR Robot Bridge](https://github.com/DigitalFuturesOCADU/ur-robot-bridge), a free app. The bridge opens a Share room for its robot and shows a code to scan. With no robot it runs a fake one, so you can try all of this on your own laptop.
+
+```javascript
+let point = null;                          // where the tool should go, in cm
+
+function setup() {
+  createCanvas(windowWidth, windowHeight);
+  robotSetup({ name: 'Ana' });             // the room comes from the scanned code
+  enableRobotTap('Tap to join');
+}
+
+function draw() {
+  background(255);
+  if (robotFinger && robotMayDrive) {      // only while a finger is down
+    const goal = {
+      x: robotAcross(robotFinger.x / width),
+      y: robotDeep(robotFinger.y / height),
+      z: robotUp(0.5),
+    };
+    point = robotStep(point || robotState || goal, goal, 0.3);  // glide 0.3 cm a frame
+    robotTarget(point.x, point.y, point.z);
+  } else {
+    point = null;                          // the finger lifted, so the arm pauses
+  }
+}
+```
+
+- These functions are in `phone-robot.js`, a file in each starter. It is loaded after p5-phone and uses its Share functions.
+- One phone drives at a time, and the bridge ignores the others. Anyone in the room can press Stop.
+- The bridge limits where and how fast the arm is asked to move. It is not a safety system. For now it lets phones in for the fake robot and the simulator, not for an arm.
+- Put the page on a host such as GitHub Pages. The p5.js Web Editor does not work for this: it does not pass the room on to the sketch.
+
+[The guide](https://digitalfuturesocadu.github.io/ur-robot-bridge/phones.html) has the starters: one person, taking turns, and a group moving it together. `AGENTS.md` in each lists every function.
 
 ### Speech Recognition Activation
 
